@@ -1,0 +1,3 @@
+# Execução: somente a biblioteca padrão do Python (>= 3.10).
+# Testes:
+pytest>=8,<10

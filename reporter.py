@@ -1,0 +1,82 @@
+"""Apresentação no terminal e exportação JSON (ambos partem de ScanReport)."""
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from pathlib import Path
+
+from core.models import ScanReport, Severity, Status
+
+_COLORS = {Severity.CRITICAL: "1;35", Severity.HIGH: "1;31", Severity.MEDIUM: "33",
+           Severity.LOW: "36", Severity.INFORMATIONAL: "37"}
+_MARKS = {Severity.CRITICAL: "!!!!", Severity.HIGH: "!!! ", Severity.MEDIUM: "!!  ",
+          Severity.LOW: "!   ", Severity.INFORMATIONAL: "i   "}
+
+
+def clean(text: object) -> str:
+    """Neutraliza caracteres de controle vindos do servidor (injeção no terminal)."""
+    return "".join(c if c.isprintable() else "?" for c in str(text))
+
+
+def render_terminal(report: ScanReport, color: bool = False) -> str:
+    def paint(text: str, code: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if color else text
+
+    lines = [paint("=== Vuln Scanner — relatório preliminar ===", "1"),
+             f"URL analisada : {clean(report.target_url)}"]
+    if report.final_url and report.final_url != report.target_url:
+        lines.append(f"URL final     : {clean(report.final_url)}")
+    lines += [f"Status HTTP   : {report.http_status if report.http_status is not None else 'sem resposta'}",
+              f"Data/hora     : {report.started_at}",
+              f"Módulos       : {', '.join(report.executed_modules) or 'nenhum executado'}",
+              f"Achados       : {report.summary.get('total_findings', 0)} "
+              f"(+ {report.summary.get('checks_not_vulnerable', 0)} verificações sem problema)",
+              "Por severidade: " + "  ".join(f"{k}={v}" for k, v in report.summary.get("by_severity", {}).items())]
+    if report.preliminary_score is None:
+        lines.append("Pontuação     : indisponível (análise não realizada)")
+    else:
+        lines.append(f"Pontuação     : {report.preliminary_score:.1f}/10 ({report.preliminary_severity}) "
+                     "— preliminar, somente dos módulos executados")
+    top = report.most_vulnerable_target
+    if top:
+        lines.append(f"Ponto mais vulnerável: {clean(top['target'])} ({top['score']:.1f}, {top['severity']})")
+    else:
+        lines.append(f"Ponto mais vulnerável: não determinado — {report.most_vulnerable_target_reason}")
+
+    shown = [f for f in report.findings if f.status is not Status.NOT_VULNERABLE]
+    if shown:
+        lines += ["", paint("--- Achados ---", "1")]
+    elif report.executed_modules:
+        lines += ["", "Nenhum achado nas verificações executadas (isso não garante que a aplicação é segura)."]
+    for f in shown:
+        tag = paint(f"[{_MARKS[f.severity]}{f.severity.value}]", _COLORS[f.severity])
+        lines += [f"{tag} {f.id} {clean(f.title)}",
+                  f"    pontuação {f.score:.1f} | confiança {f.confidence.value} | estado {f.status.value}",
+                  f"    alvo: {clean(f.target)}",
+                  f"    evidência: {clean(f.evidence.description)}"]
+        if f.evidence.observed_value is not None:
+            lines.append(f"    observado: {clean(f.evidence.observed_value)[:300]}")
+        lines.append(f"    recomendação: {clean(f.recommendation)}")
+    if report.errors:
+        lines += ["", paint("--- Erros ---", "1")]
+        lines += [f"- [{e['kind']}] {clean(e['message'])}" for e in report.errors]
+    lines += ["", paint("--- Limitações ---", "1")] + [f"- {clean(x)}" for x in report.limitations]
+    return "\n".join(lines)
+
+
+def to_json(report: ScanReport) -> str:
+    return json.dumps(report.to_dict(), ensure_ascii=False, indent=2)
+
+
+def export_json(report: ScanReport, path: str) -> None:
+    """Grava o relatório de forma atômica (permissão 0600). Levanta OSError."""
+    destination = Path(path)
+    handle, temp = tempfile.mkstemp(prefix=".vs-", suffix=".tmp", dir=destination.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(to_json(report) + "\n")
+        os.replace(temp, destination)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)

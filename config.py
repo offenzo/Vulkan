@@ -1,0 +1,55 @@
+"""Configurações centralizadas do Vuln Scanner."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+VERSION = "0.2.0"
+USER_AGENT = f"VulnScanner/{VERSION} (auditoria autorizada)"
+
+
+@dataclass(frozen=True)
+class ScanConfig:
+    """Parâmetros de uma execução. Todos os limites são obrigatórios."""
+
+    connect_timeout: float = 10.0
+    total_timeout: float = 20.0  # prazo total por requisição
+    dns_timeout: float = 5.0
+    max_requests: int = 10
+    max_redirects: int = 5
+    max_response_bytes: int = 1_048_576
+    allow_local: bool = False
+    allowed_redirect_origins: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        for name in ("connect_timeout", "total_timeout", "dns_timeout"):
+            if not 0 < getattr(self, name) <= 120:
+                raise ValueError(f"{name} deve estar entre 0 (exclusivo) e 120 segundos")
+        if not 1 <= self.max_requests <= 50:
+            raise ValueError("max_requests deve estar entre 1 e 50")
+        if not 0 <= self.max_redirects <= 10:
+            raise ValueError("max_redirects deve estar entre 0 e 10")
+        if not 1024 <= self.max_response_bytes <= 10_485_760:
+            raise ValueError("max_response_bytes deve estar entre 1 KiB e 10 MiB")
+
+    def to_dict(self) -> dict:
+        data = asdict(self)
+        data["allowed_redirect_origins"] = list(self.allowed_redirect_origins)
+        return data
+
+
+# Portas de serviços sensíveis: bloqueadas sempre, inclusive com --allow-local.
+SENSITIVE_PORTS = frozenset({
+    21, 22, 23, 25, 110, 111, 135, 139, 143, 389, 445, 465, 587, 636, 993, 995,
+    1433, 1521, 2049, 2375, 2376, 2379, 2380, 3306, 3389, 5432, 5900, 5984,
+    6379, 6443, 9200, 9300, 10250, 10255, 11211, 27017, 27018,
+})
+
+# Endpoints de metadados de nuvem: bloqueados sempre.
+METADATA_ADDRESSES = frozenset({
+    "169.254.169.254", "169.254.170.2", "169.254.170.23", "100.100.100.200",
+    "168.63.129.16", "192.0.0.192", "fd00:ec2::254", "fd00:ec2::23", "fd20:ce::254",
+})
+METADATA_HOSTNAMES = frozenset({
+    "metadata", "metadata.google.internal", "metadata.goog", "instance-data",
+    "instance-data.ec2.internal",
+})

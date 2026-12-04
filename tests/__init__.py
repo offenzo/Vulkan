@@ -1,0 +1,1 @@
+"""Pacote auxiliar dos testes."""
