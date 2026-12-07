@@ -28,6 +28,24 @@ _BANDS = ((9.0, Severity.CRITICAL, 10.0), (7.0, Severity.HIGH, 8.9),
           (0.0, Severity.INFORMATIONAL, 0.9))
 
 
+# Impacto por tipo de reflexão potencial (módulo xss).
+_REFLECTION_IMPACT = {
+    "script": 8.5, "html_body": 8.0, "event_attr": 8.0, "attr_double": 7.5, "attr_single": 7.5,
+    "attr_unquoted": 7.5, "url_attr": 7.5, "url_scheme": 6.0, "script_data": 7.0, "rcdata": 6.5,
+    "comment": 5.0,
+}
+
+
+def reflection_factors(risk: str, status: Status, exposure: float, csp_blocks_inline: bool) -> RiskFactors:
+    """Fatores para reflexões. CSP restritiva reduz o risco, sem eliminá-lo."""
+    if status is Status.NOT_VULNERABLE:
+        return RiskFactors(0.0)
+    if status is Status.INFORMATIONAL:
+        return RiskFactors(1.0, 0.2, exposure)
+    return RiskFactors(_REFLECTION_IMPACT.get(risk, 5.0), 0.7, exposure,
+                       -1.0 if csp_blocks_inline else 0.0)
+
+
 def severity_for(score: float) -> Severity:
     if not 0.0 <= score <= 10.0:
         raise ValueError("score fora do intervalo 0-10")
@@ -79,7 +97,7 @@ def most_vulnerable_target(findings: list[Finding]) -> tuple[dict[str, Any] | No
     groups: dict[tuple[str, str], list[Finding]] = defaultdict(list)
     for f in findings:
         if _is_risk(f) and f.confidence is not Confidence.LOW:
-            groups[(f.url, f.target)].append(f)
+            groups[(f.url.split("?", 1)[0], f.target)].append(f)
     ranking = []
     for (url, target), items in groups.items():
         causes = _independent(items)

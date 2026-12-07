@@ -57,3 +57,18 @@ def test_no_target_without_basis(findings):
 def test_empty():
     assert overall_score([]) == 0
     assert summarize([])["total_findings"] == 0
+
+
+@pytest.mark.parametrize("risk", ["script", "html_body", "event_attr", "attr_double", "comment"])
+def test_reflection_scores(risk):
+    from core.scorer import reflection_factors
+
+    def score(status, confidence, csp=False):
+        return calculate_score(reflection_factors(risk, status, 1.0, csp), confidence, status)
+
+    potential = score(Status.POTENTIAL, Confidence.MEDIUM)
+    assert 4.0 <= potential < 9.0
+    assert score(Status.POTENTIAL, Confidence.MEDIUM, True) < potential
+    assert score(Status.POTENTIAL, Confidence.LOW) <= 3.9
+    assert score(Status.INFORMATIONAL, Confidence.MEDIUM) <= 0.9
+    assert score(Status.NOT_VULNERABLE, Confidence.MEDIUM) == 0

@@ -49,6 +49,14 @@ def exposure_for(resp: HTTPResponse) -> float:
     return 1.0 if any(c and classify_cookie(c.name) in ("session", "auth") for c in cookies) else 0.7
 
 
+def blocks_inline_script(resp: HTTPResponse) -> bool:
+    """True se alguma CSP aplicada por cabeçalho impede scripts inline."""
+    policies, _ = parse_policies(resp.get_all("content-security-policy"))
+    scripts = (_effective(p, "script-src") for p in policies)
+    return any(s is not None and "inline" not in _script_weaknesses(s)
+               and "'unsafe-hashes'" not in s for s in scripts)
+
+
 def _exploitability(cause: str) -> float:
     if cause.startswith("cookie:"):
         return _COOKIE_EXPLOITABILITY.get(cause.rsplit(":", 1)[-1], 0.5)

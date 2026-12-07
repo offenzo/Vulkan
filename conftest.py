@@ -15,7 +15,11 @@ def make_response(headers=(), url="https://example.com/", status=200, body=b""):
 
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
-        route = self.server.routes.get(self.path, (404, [], b"", 0))
+        self.server.requested.append(self.path)
+        if self.server.app:
+            route = (*self.server.app(self.path), 0)
+        else:
+            route = self.server.routes.get(self.path, (404, [], b"", 0))
         status, headers, body, delay = route
         time.sleep(delay)
         try:
@@ -36,10 +40,20 @@ class LocalServer:
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         self.httpd.daemon_threads = True
         self.httpd.routes = {}
+        self.httpd.requested = []
+        self.httpd.app = None  # função(caminho) -> (status, cabeçalhos, corpo)
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
 
     def route(self, path, status=200, headers=(), body=b"", delay=0):
         self.httpd.routes[path] = (status, list(headers), body, delay)
+
+
+    @property
+    def requested(self):
+        return self.httpd.requested
+
+    def app(self, func):
+        self.httpd.app = func
 
 
 @pytest.fixture

@@ -32,7 +32,7 @@ def test_integration(server):
     server.route("/", headers=[("Content-Type", "text/html"), ("Set-Cookie", "sessionid=SECRET"),
                                ("Set-Cookie", "theme=dark")])
     report = Runner(LOCAL).run(server.url + "/")
-    assert report.http_status == 200 and report.executed_modules == ["headers"]
+    assert report.http_status == 200 and report.executed_modules == ["headers", "xss"]
     assert report.preliminary_score >= 4
     assert report.most_vulnerable_target["target"] == "/"
     ids = [f.id for f in report.findings]

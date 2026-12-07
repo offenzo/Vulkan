@@ -1,62 +1,70 @@
 {
-  "target_url": "http://127.0.0.1:5000/",
-  "started_at": "2026-12-03T17:24:23-03:00",
+  "target_url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+  "started_at": "2026-12-04T18:19:12-03:00",
   "config": {
     "connect_timeout": 10.0,
     "total_timeout": 20.0,
     "dns_timeout": 5.0,
-    "max_requests": 10,
+    "max_requests": 30,
     "max_redirects": 5,
     "max_response_bytes": 1048576,
     "allow_local": true,
-    "allowed_redirect_origins": []
+    "allowed_redirect_origins": [],
+    "max_parameters": 15,
+    "max_probes_per_parameter": 2,
+    "max_forms": 5,
+    "max_fields_per_form": 10,
+    "max_html_bytes": 524288,
+    "max_scan_seconds": 60.0
   },
   "requested_modules": [
-    "headers"
+    "headers",
+    "xss"
   ],
   "executed_modules": [
-    "headers"
+    "headers",
+    "xss"
   ],
   "http_status": 200,
-  "final_url": "http://127.0.0.1:5000/",
+  "final_url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
   "redirect_chain": [
     {
-      "url": "http://127.0.0.1:5000/",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
       "status": 200
     }
   ],
-  "requests_made": 1,
+  "requests_made": 5,
   "summary": {
-    "total_findings": 12,
-    "checks_not_vulnerable": 0,
+    "total_findings": 7,
+    "checks_not_vulnerable": 1,
     "by_severity": {
       "CRITICAL": 0,
       "HIGH": 0,
       "MEDIUM": 3,
-      "LOW": 3,
-      "INFORMATIONAL": 6
+      "LOW": 1,
+      "INFORMATIONAL": 3
     },
     "by_status": {
       "CONFIRMED": 2,
-      "POTENTIAL": 4,
-      "INFORMATIONAL": 6,
-      "NOT_VULNERABLE": 0
+      "POTENTIAL": 2,
+      "INFORMATIONAL": 3,
+      "NOT_VULNERABLE": 1
     },
-    "independent_risk_causes": 6
+    "independent_risk_causes": 4
   },
-  "preliminary_score": 5.6,
+  "preliminary_score": 6.6,
   "preliminary_severity": "MEDIUM",
   "most_vulnerable_target": {
-    "url": "http://127.0.0.1:5000/",
-    "target": "/",
-    "score": 5.3,
+    "url": "http://127.0.0.1:5000/busca",
+    "target": "/busca",
+    "score": 6.6,
     "severity": "MEDIUM",
     "independent_causes": 4,
     "finding_ids": [
-      "HDR-001",
+      "XSS-001",
       "HDR-002",
-      "HDR-004",
-      "HDR-006"
+      "HDR-003",
+      "HDR-004"
     ]
   },
   "most_vulnerable_target_reason": "Maior concentração de risco entre os componentes analisados nos módulos executados.",
@@ -66,53 +74,199 @@
     ],
     "method": "GET",
     "crawling": false,
-    "modules_scope": "headers e cookies"
+    "modules_scope": "cabeçalhos HTTP e cookies, reflexão em parâmetros e formulários GET"
   },
   "errors": [],
   "limitations": [
-    "A análise cobre apenas cabeçalhos HTTP e cookies; não é uma avaliação completa de segurança.",
-    "Apenas a URL informada (e redirecionamentos autorizados) foi acessada, sem autenticação.",
-    "A finalidade dos cookies é inferida pelo nome e pode estar incorreta."
+    "A análise cobre apenas os módulos executados; não é uma avaliação completa de segurança.",
+    "Sem autenticação e sem crawling.",
+    "A finalidade dos cookies é inferida pelo nome e pode estar incorreta.",
+    "XSS: apenas reflexão em respostas a GET; sem DOM XSS, XSS armazenado ou POST.",
+    "Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada."
   ],
-  "finished_at": "2026-12-03T17:24:23-03:00",
-  "scanner_version": "0.2.0",
+  "finished_at": "2026-12-04T18:19:12-03:00",
+  "scanner_version": "0.3.0",
+  "module_details": {
+    "xss": {
+      "evaluated": true,
+      "parameters_sent": 3,
+      "counts": {
+        "potential": 1,
+        "informational": 0,
+        "encoded": 1,
+        "not_reflected": 1,
+        "inconclusive": 0,
+        "not_tested": 0
+      },
+      "parameters": [
+        {
+          "parameter": "q",
+          "source": "url",
+          "endpoint": "http://127.0.0.1:5000/busca",
+          "outcome": "potential",
+          "reason": "corpo HTML: < refletido(s) sem codificação eficaz.",
+          "probe_id": "a5b4f9ef",
+          "http_status": 200,
+          "reflection": "full",
+          "occurrences": [
+            {
+              "context": "html_body",
+              "encoding": {
+                "aspas duplas": "raw",
+                "aspas simples": "raw",
+                "<": "raw",
+                ">": "raw",
+                "&": "raw",
+                "barra invertida": "raw",
+                "espaço": "raw"
+              }
+            }
+          ]
+        },
+        {
+          "parameter": "safe",
+          "source": "url",
+          "endpoint": "http://127.0.0.1:5000/busca",
+          "outcome": "encoded",
+          "reason": "atributo com aspas duplas: aspas duplas neutralizado(s).",
+          "probe_id": "9f1cd5f4",
+          "http_status": 200,
+          "reflection": "full",
+          "occurrences": [
+            {
+              "context": "attr_double (<input> value)",
+              "encoding": {
+                "aspas duplas": "html_entity",
+                "aspas simples": "html_entity",
+                "<": "html_entity",
+                ">": "html_entity",
+                "&": "html_entity",
+                "barra invertida": "raw",
+                "espaço": "raw"
+              }
+            }
+          ]
+        },
+        {
+          "parameter": "termo",
+          "source": "form",
+          "endpoint": "http://127.0.0.1:5000/busca",
+          "outcome": "not_reflected",
+          "reason": "marcador não refletido nesta resposta (não prova segurança)",
+          "probe_id": "325c67a6",
+          "http_status": 200
+        }
+      ],
+      "forms": [
+        {
+          "form": 1,
+          "method": "get",
+          "action": "http://127.0.0.1:5000/busca",
+          "outcome": "analyzed",
+          "reason": "1 campo(s) elegível(is)"
+        },
+        {
+          "form": 2,
+          "method": "post",
+          "action": null,
+          "outcome": "not_tested",
+          "reason": "método POST nunca é enviado"
+        }
+      ],
+      "limits_reached": []
+    }
+  },
   "findings": [
     {
-      "category": "HTTP_SECURITY_HEADERS",
-      "title": "CSP permite 'unsafe-inline' em scripts",
-      "description": "Scripts inline são permitidos, reduzindo a mitigação contra XSS. Isso não demonstra a existência de XSS.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/",
+      "category": "REFLECTED_XSS",
+      "title": "Possível XSS refletido: parâmetro 'q'",
+      "description": "corpo HTML: < refletido(s) sem codificação eficaz. Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada.",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
       "severity": "MEDIUM",
-      "score": 4.8,
-      "confidence": "HIGH",
+      "score": 6.0,
+      "confidence": "MEDIUM",
       "status": "POTENTIAL",
       "evidence": {
-        "description": "'unsafe-inline' efetivo, sem nonce, hash ou 'strict-dynamic'.",
-        "observed_value": "default-src 'self'; script-src 'self' 'unsafe-inline'"
+        "description": "corpo HTML: < refletido(s) sem codificação eficaz.",
+        "observed_value": "vsa5b4f9efsj0j\"j1j'j2j<j3j>j4j&j5j\\j6j j7jvsa5b4f9efe",
+        "details": {
+          "parameter": "q",
+          "source": "url",
+          "probe_id": "a5b4f9ef",
+          "sent_value": "vsa5b4f9efsj0j\"j1j'j2j<j3j>j4j&j5j\\j6j j7jvsa5b4f9efe",
+          "reflected_snippet": "vsa5b4f9efsj0j\"j1j'j2j<j3j>j4j&j5j\\j6j j7jvsa5b4f9efe",
+          "context": "html_body",
+          "encoding": {
+            "aspas duplas": "raw",
+            "aspas simples": "raw",
+            "<": "raw",
+            ">": "raw",
+            "&": "raw",
+            "barra invertida": "raw",
+            "espaço": "raw"
+          },
+          "breaking_characters": [
+            "<"
+          ],
+          "http_status": 200,
+          "occurrences": 1,
+          "reproduced": true,
+          "reason": "corpo HTML: < refletido(s) sem codificação eficaz.",
+          "confidence": "MEDIUM",
+          "limitations": [
+            "Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada.",
+            "Resultado válido apenas para os caracteres e contextos testados."
+          ]
+        }
       },
-      "recommendation": "Substituir 'unsafe-inline' por nonces ou hashes.",
-      "root_cause": "csp-unsafe-inline",
+      "recommendation": "Aplicar codificação de entidades HTML (<, >, &, aspas) na saída.",
+      "root_cause": "xss:http://127.0.0.1:5000/busca:q",
+      "parameter": "q",
+      "references": [
+        "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/01-Testing_for_Reflected_Cross_Site_Scripting",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
+      ],
+      "id": "XSS-001"
+    },
+    {
+      "category": "HTTP_SECURITY_HEADERS",
+      "title": "Content-Security-Policy ausente",
+      "description": "A resposta analisada não apresentou política CSP aplicada (cabeçalho ou meta).",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
+      "severity": "MEDIUM",
+      "score": 4.7,
+      "confidence": "HIGH",
+      "status": "CONFIRMED",
+      "evidence": {
+        "description": "Cabeçalho Content-Security-Policy não encontrado.",
+        "observed_value": null,
+        "details": null
+      },
+      "recommendation": "Avaliar e implementar uma política CSP adequada à aplicação.",
+      "root_cause": "csp-absent",
       "parameter": null,
       "references": [
         "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy",
         "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html"
       ],
-      "id": "HDR-001"
+      "id": "HDR-002"
     },
     {
       "category": "HTTP_SECURITY_HEADERS",
       "title": "Proteção contra clickjacking ausente",
       "description": "Sem X-Frame-Options e sem frame-ancestors. O impacto depende de haver ações sensíveis.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
       "severity": "MEDIUM",
-      "score": 4.6,
+      "score": 4.3,
       "confidence": "HIGH",
       "status": "POTENTIAL",
       "evidence": {
         "description": "Nenhum mecanismo de restrição de enquadramento encontrado.",
-        "observed_value": null
+        "observed_value": null,
+        "details": null
       },
       "recommendation": "Usar CSP frame-ancestors 'none' ou 'self' (ou origens confiáveis); X-Frame-Options como compatibilidade.",
       "root_cause": "clickjacking",
@@ -121,44 +275,22 @@
         "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
         "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
       ],
-      "id": "HDR-002"
-    },
-    {
-      "category": "COOKIE_SECURITY",
-      "title": "Cookie 'sessionid': sem HttpOnly",
-      "description": "O cookie pode ser lido por JavaScript. Finalidade inferida pelo nome: session.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/ [cookie:sessionid]",
-      "severity": "MEDIUM",
-      "score": 4.0,
-      "confidence": "MEDIUM",
-      "status": "POTENTIAL",
-      "evidence": {
-        "description": "Set-Cookie analisado (valor ocultado); atributo: HttpOnly.",
-        "observed_value": "sessionid=<redacted>; path=/"
-      },
-      "recommendation": "Adicionar HttpOnly se o JavaScript não precisar ler o cookie.",
-      "root_cause": "cookie:sessionid:HttpOnly",
-      "parameter": "sessionid",
-      "references": [
-        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie",
-        "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
-      ],
-      "id": "CKE-003"
+      "id": "HDR-003"
     },
     {
       "category": "HTTP_SECURITY_HEADERS",
       "title": "X-Content-Type-Options ausente",
       "description": "Controle de MIME sniffing.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
       "severity": "LOW",
-      "score": 2.8,
+      "score": 2.6,
       "confidence": "HIGH",
       "status": "CONFIRMED",
       "evidence": {
         "description": "O valor nosniff não está aplicado.",
-        "observed_value": null
+        "observed_value": null,
+        "details": null
       },
       "recommendation": "Enviar X-Content-Type-Options: nosniff.",
       "root_cause": "nosniff",
@@ -169,64 +301,19 @@
       "id": "HDR-004"
     },
     {
-      "category": "COOKIE_SECURITY",
-      "title": "Cookie 'sessionid': sem SameSite",
-      "description": "O comportamento depende do padrão de cada navegador. Finalidade inferida pelo nome: session.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/ [cookie:sessionid]",
-      "severity": "LOW",
-      "score": 2.4,
-      "confidence": "MEDIUM",
-      "status": "POTENTIAL",
-      "evidence": {
-        "description": "Set-Cookie analisado (valor ocultado); atributo: SameSite.",
-        "observed_value": "sessionid=<redacted>; path=/"
-      },
-      "recommendation": "Definir SameSite=Lax ou Strict explicitamente.",
-      "root_cause": "cookie:sessionid:SameSite",
-      "parameter": "sessionid",
-      "references": [
-        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie",
-        "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
-      ],
-      "id": "CKE-005"
-    },
-    {
-      "category": "HTTP_SECURITY_HEADERS",
-      "title": "CSP sem base-uri",
-      "description": "base-uri não herda de default-src.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/",
-      "severity": "LOW",
-      "score": 1.8,
-      "confidence": "HIGH",
-      "status": "CONFIRMED",
-      "evidence": {
-        "description": "base-uri ausente.",
-        "observed_value": "default-src 'self'; script-src 'self' 'unsafe-inline'"
-      },
-      "recommendation": "Definir base-uri 'none' ou 'self'.",
-      "root_cause": "csp-base-uri",
-      "parameter": null,
-      "references": [
-        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy",
-        "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html"
-      ],
-      "id": "HDR-006"
-    },
-    {
       "category": "HTTP_SECURITY_HEADERS",
       "title": "HSTS não aplicável em conexão HTTP",
       "description": "Navegadores ignoram HSTS recebido por HTTP; analise a URL HTTPS.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
       "severity": "INFORMATIONAL",
       "score": 0.4,
       "confidence": "HIGH",
       "status": "INFORMATIONAL",
       "evidence": {
         "description": "Strict-Transport-Security não encontrado.",
-        "observed_value": null
+        "observed_value": null,
+        "details": null
       },
       "recommendation": "Em HTTPS, definir max-age adequado (ex.: 31536000) após validar a disponibilidade de HTTPS; avaliar includeSubDomains/preload com cautela.",
       "root_cause": "hsts",
@@ -234,21 +321,22 @@
       "references": [
         "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security"
       ],
-      "id": "HDR-007"
+      "id": "HDR-005"
     },
     {
       "category": "HTTP_SECURITY_HEADERS",
       "title": "Referrer-Policy ausente",
       "description": "Navegadores modernos usam strict-origin-when-cross-origin por padrão; antigos podem vazar mais.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
       "severity": "INFORMATIONAL",
       "score": 0.4,
       "confidence": "HIGH",
       "status": "INFORMATIONAL",
       "evidence": {
         "description": "Cabeçalho Referrer-Policy não encontrado.",
-        "observed_value": null
+        "observed_value": null,
+        "details": null
       },
       "recommendation": "Definir Referrer-Policy: strict-origin-when-cross-origin ou mais restritiva.",
       "root_cause": "referrer-policy",
@@ -256,90 +344,22 @@
       "references": [
         "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy"
       ],
-      "id": "HDR-008"
-    },
-    {
-      "category": "COOKIE_SECURITY",
-      "title": "Cookie 'sessionid': sem Secure (conexão HTTP)",
-      "description": "Em HTTP não é possível concluir sobre o ambiente de produção. Finalidade inferida pelo nome: session.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/ [cookie:sessionid]",
-      "severity": "INFORMATIONAL",
-      "score": 0.4,
-      "confidence": "MEDIUM",
-      "status": "INFORMATIONAL",
-      "evidence": {
-        "description": "Set-Cookie analisado (valor ocultado); atributo: Secure.",
-        "observed_value": "sessionid=<redacted>; path=/"
-      },
-      "recommendation": "Servir a aplicação por HTTPS e marcar o cookie como Secure.",
-      "root_cause": "cookie:sessionid:Secure",
-      "parameter": "sessionid",
-      "references": [
-        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie",
-        "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
-      ],
-      "id": "CKE-009"
-    },
-    {
-      "category": "COOKIE_SECURITY",
-      "title": "Cookie 'theme': sem HttpOnly",
-      "description": "O cookie pode ser lido por JavaScript. Pode ser intencional para este tipo de cookie. Finalidade inferida pelo nome: preference.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/ [cookie:theme]",
-      "severity": "INFORMATIONAL",
-      "score": 0.4,
-      "confidence": "MEDIUM",
-      "status": "INFORMATIONAL",
-      "evidence": {
-        "description": "Set-Cookie analisado (valor ocultado); atributo: HttpOnly.",
-        "observed_value": "theme=<redacted>; samesite=Lax"
-      },
-      "recommendation": "Adicionar HttpOnly se o JavaScript não precisar ler o cookie.",
-      "root_cause": "cookie:theme:HttpOnly",
-      "parameter": "theme",
-      "references": [
-        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie",
-        "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
-      ],
-      "id": "CKE-010"
-    },
-    {
-      "category": "COOKIE_SECURITY",
-      "title": "Cookie 'theme': sem Secure (conexão HTTP)",
-      "description": "Em HTTP não é possível concluir sobre o ambiente de produção. Finalidade inferida pelo nome: preference.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/ [cookie:theme]",
-      "severity": "INFORMATIONAL",
-      "score": 0.4,
-      "confidence": "MEDIUM",
-      "status": "INFORMATIONAL",
-      "evidence": {
-        "description": "Set-Cookie analisado (valor ocultado); atributo: Secure.",
-        "observed_value": "theme=<redacted>; samesite=Lax"
-      },
-      "recommendation": "Servir a aplicação por HTTPS e marcar o cookie como Secure.",
-      "root_cause": "cookie:theme:Secure",
-      "parameter": "theme",
-      "references": [
-        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie",
-        "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
-      ],
-      "id": "CKE-011"
+      "id": "HDR-006"
     },
     {
       "category": "HTTP_SECURITY_HEADERS",
       "title": "X-XSS-Protection ausente (legado)",
       "description": "Cabeçalho obsoleto, sem suporte nos navegadores modernos. Sua ausência não é uma vulnerabilidade.",
-      "url": "http://127.0.0.1:5000/",
-      "target": "/",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
       "severity": "INFORMATIONAL",
       "score": 0.0,
       "confidence": "HIGH",
       "status": "INFORMATIONAL",
       "evidence": {
         "description": "Observação sobre configuração legada.",
-        "observed_value": null
+        "observed_value": null,
+        "details": null
       },
       "recommendation": "Não depender deste cabeçalho; se enviado, preferir o valor 0. Proteger com output encoding e CSP.",
       "root_cause": "x-xss-protection",
@@ -347,15 +367,63 @@
       "references": [
         "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-XSS-Protection"
       ],
-      "id": "HDR-012"
+      "id": "HDR-007"
+    },
+    {
+      "category": "REFLECTED_XSS",
+      "title": "Reflexão codificada: parâmetro 'safe'",
+      "description": "atributo com aspas duplas: aspas duplas neutralizado(s). Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada.",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
+      "severity": "INFORMATIONAL",
+      "score": 0.0,
+      "confidence": "MEDIUM",
+      "status": "NOT_VULNERABLE",
+      "evidence": {
+        "description": "atributo com aspas duplas: aspas duplas neutralizado(s).",
+        "observed_value": "vs9f1cd5f4sj0j&quot;j1j&#x27;j2j&lt;j3j&gt;j4j&amp;j5j\\j6j j7jvs9f1cd5f4e",
+        "details": {
+          "parameter": "safe",
+          "source": "url",
+          "probe_id": "9f1cd5f4",
+          "sent_value": "vs9f1cd5f4sj0j\"j1j'j2j<j3j>j4j&j5j\\j6j j7jvs9f1cd5f4e",
+          "reflected_snippet": "vs9f1cd5f4sj0j&quot;j1j&#x27;j2j&lt;j3j&gt;j4j&amp;j5j\\j6j j7jvs9f1cd5f4e",
+          "context": "attr_double (<input> value)",
+          "encoding": {
+            "aspas duplas": "html_entity",
+            "aspas simples": "html_entity",
+            "<": "html_entity",
+            ">": "html_entity",
+            "&": "html_entity",
+            "barra invertida": "raw",
+            "espaço": "raw"
+          },
+          "breaking_characters": [],
+          "http_status": 200,
+          "occurrences": 1,
+          "reproduced": false,
+          "reason": "atributo com aspas duplas: aspas duplas neutralizado(s).",
+          "confidence": "MEDIUM",
+          "limitations": [
+            "Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada.",
+            "Resultado válido apenas para os caracteres e contextos testados."
+          ]
+        }
+      },
+      "recommendation": "Codificar a saída para atributo HTML e manter o valor entre aspas.",
+      "root_cause": "xss:http://127.0.0.1:5000/busca:safe",
+      "parameter": "safe",
+      "references": [
+        "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/01-Testing_for_Reflected_Cross_Site_Scripting",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
+      ],
+      "id": "XSS-008"
     }
   ],
   "recommendations": [
-    "Substituir 'unsafe-inline' por nonces ou hashes.",
+    "Aplicar codificação de entidades HTML (<, >, &, aspas) na saída.",
+    "Avaliar e implementar uma política CSP adequada à aplicação.",
     "Usar CSP frame-ancestors 'none' ou 'self' (ou origens confiáveis); X-Frame-Options como compatibilidade.",
-    "Adicionar HttpOnly se o JavaScript não precisar ler o cookie.",
-    "Enviar X-Content-Type-Options: nosniff.",
-    "Definir SameSite=Lax ou Strict explicitamente.",
-    "Definir base-uri 'none' ou 'self'."
+    "Enviar X-Content-Type-Options: nosniff."
   ]
 }

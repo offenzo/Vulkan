@@ -55,14 +55,45 @@ def render_terminal(report: ScanReport, color: bool = False) -> str:
                   f"    pontuação {f.score:.1f} | confiança {f.confidence.value} | estado {f.status.value}",
                   f"    alvo: {clean(f.target)}",
                   f"    evidência: {clean(f.evidence.description)}"]
+        details = f.evidence.details
+        if details:
+            lines.append(f"    probe {clean(details['probe_id'])} | contexto {clean(details['context'])} "
+                         f"| HTTP {details['http_status']}")
+            lines.append(f"    enviado: {clean(details['sent_value'])}")
         if f.evidence.observed_value is not None:
             lines.append(f"    observado: {clean(f.evidence.observed_value)[:300]}")
         lines.append(f"    recomendação: {clean(f.recommendation)}")
+    if "xss" in report.module_details:
+        lines += _render_xss(report.module_details["xss"], paint)
     if report.errors:
         lines += ["", paint("--- Erros ---", "1")]
         lines += [f"- [{e['kind']}] {clean(e['message'])}" for e in report.errors]
     lines += ["", paint("--- Limitações ---", "1")] + [f"- {clean(x)}" for x in report.limitations]
     return "\n".join(lines)
+
+
+_OUTCOMES = {"potential": "RISCO POTENCIAL", "informational": "REFLEXÃO (informativo)",
+             "encoded": "REFLETIDO E CODIFICADO", "not_reflected": "NÃO REFLETIDO",
+             "inconclusive": "INCONCLUSIVO", "not_tested": "NÃO TESTADO"}
+
+
+def _render_xss(data: dict, paint) -> list[str]:
+    counts = data["counts"]
+    lines = ["", paint("--- Reflected XSS: cobertura ---", "1"),
+             f"Parâmetros enviados: {data['parameters_sent']}  |  " +
+             "  ".join(f"{_OUTCOMES[k]}={v}" for k, v in counts.items())]
+    for item in data["parameters"]:
+        lines.append(f"- {clean(item['parameter'])} [{item['source']}] {clean(item['endpoint'])}: "
+                     f"{_OUTCOMES[item['outcome']]} — {clean(item['reason'])}")
+        for occurrence in item.get("occurrences", []):
+            encoding = ", ".join(f"{k}={v}" for k, v in occurrence["encoding"].items())
+            lines += [f"    reflexão {item['reflection']} em {clean(occurrence['context'])}",
+                      f"    codificação: {encoding}"]
+    for form in data["forms"]:
+        lines.append(f"- formulário {form['form']} ({clean(form['method']).upper()}) "
+                     f"{clean(form['action'] or '')}: {clean(form['reason'])}")
+    lines += [f"- limite: {clean(x)}" for x in data["limits_reached"]]
+    return lines
 
 
 def to_json(report: ScanReport) -> str:

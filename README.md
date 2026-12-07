@@ -1,6 +1,6 @@
-# Vuln Scanner — Fases 1 e 2
+# Vuln Scanner — Fases 1 a 3
 
-Análise **não destrutiva** de cabeçalhos HTTP de segurança e cookies.
+Análise **não destrutiva** de cabeçalhos HTTP, cookies e reflexão em parâmetros GET (Reflected XSS).
 Não é uma avaliação completa de segurança.
 
 > **Aviso ético:** use somente em aplicações próprias, laboratórios locais ou sistemas com
@@ -24,6 +24,8 @@ python cli.py scan --help
 python cli.py scan https://seu-dominio.example
 python cli.py scan http://127.0.0.1:5000 --allow-local
 python cli.py scan http://127.0.0.1:5000 --allow-local --module headers
+python cli.py scan "http://127.0.0.1:5000/busca?q=teste" --allow-local --module xss
+python cli.py scan "http://127.0.0.1:5000/busca?q=teste" --allow-local --module all   # padrão
 python cli.py scan http://127.0.0.1:5000 --allow-local --output report.json
 python cli.py scan http://seu-dominio.example --allow-redirect-origin https://seu-dominio.example
 python cli.py scan https://seu-dominio.example -v --log-file scan.log --no-color
@@ -50,6 +52,8 @@ Usam apenas servidores locais e respostas simuladas. O teste de TLS requer `open
 | `core/models.py` | `Finding`, `Evidence`, `ScanReport` (dataclasses) |
 | `core/runner.py` | registro de módulos, isolamento de falhas, consolidação |
 | `core/headers_check.py` | CSP, nosniff, clickjacking, Referrer-Policy, HSTS, X-XSS-Protection, cookies |
+| `core/reflection_check.py` | probes GET, codificação, classificação |
+| `core/html_context.py` | contexto HTML/JavaScript e extração de formulários |
 | `core/scorer.py` | pontuação, severidade, `most_vulnerable_target` |
 | `core/reporter.py` | terminal e JSON |
 | `utils/validators.py` | validação de URL e proteção SSRF |
@@ -58,6 +62,25 @@ Usam apenas servidores locais e respostas simuladas. O teste de TLS requer `open
 
 Novo módulo: classe com `name` e `analyze(FetchResult) -> ModuleResult`, registrada em
 `AVAILABLE_MODULES` (`core/runner.py`). Novo formato de relatório: função que recebe `ScanReport`.
+
+## Módulo xss
+
+Cada parâmetro (inclusive repetidos) recebe um marcador exclusivo com `" ' < > & \` e espaço; os
+demais são preservados. Formulários só são enviados se forem GET, no escopo e sem indício de ação
+sensível; POST nunca é enviado. Reflexão potencial é repetida com um segundo probe.
+**Nenhum achado é CONFIRMED**, pois nenhum JavaScript é executado.
+
+| Opção | Padrão |
+|---|---|
+| `--max-requests` (total, compartilhado; antes 10) | 30 |
+| `--max-params` | 15 |
+| `--probes-per-param` | 2 |
+| `--max-forms` / `--max-fields` | 5 / 10 |
+| `--max-html-bytes` | 524288 |
+| `--max-scan-time` (segundos) | 60 |
+
+O módulo padrão é `all`, que **envia requisições com probes**. Para o comportamento passivo das
+fases anteriores, use `--module headers`.
 
 ## Segurança do scanner
 
@@ -84,7 +107,7 @@ sessão/autenticação e 0,7 nas demais. Os valores são heurísticos (não são
 
 ## Problemas conhecidos e limitações
 
-- Analisa só a URL informada; sem autenticação, e normalmente há um único alvo/rota.
+- Analisa só a URL informada e seus formulários GET; sem autenticação, e normalmente há um único alvo/rota.
 - Não envia cookies entre redirecionamentos: fluxos que dependem disso aparecem como loop.
 - Ignora proxies do ambiente (`HTTP_PROXY`/`HTTPS_PROXY`); em redes que exigem proxy, falhará.
 - Cookies são classificados pelo nome (heurística). Prefixos `__Host-`/`__Secure-` não são validados.
@@ -97,6 +120,17 @@ sessão/autenticação e 0,7 nas demais. Os valores são heurísticos (não são
 - `http.client` limita a 100 cabeçalhos; respostas acima disso são tratadas como inválidas.
 - A resolução DNS que excede o prazo é abandonada em uma thread em segundo plano.
 
+## Limitações do módulo xss
+
+- Sem execução de JavaScript, DOM XSS, XSS armazenado, POST, cabeçalhos, cookies ou segmentos de caminho.
+- Analisadores de HTML e JavaScript são heurísticos; SVG/MathML, `style`, `srcdoc`, template strings,
+  regex e comentários JavaScript não são avaliados a fundo.
+- Esquemas como `javascript:` não são enviados; controle do início de URL é só POTENTIAL/LOW.
+- Palavras sensíveis são heurística: um GET que altera estado com nome neutro pode ser sondado.
+- Redirecionamentos de mesma origem após um probe são seguidos (e classificados como inconclusivos).
+- O limite de tempo é verificado antes de cada envio; a requisição em curso pode excedê-lo.
+- No máximo 25 reflexões por resposta; campos com `form=` fora do `<form>` são ignorados.
+
 ## Próxima etapa
 
-Fase 3 — Reflected XSS e Output Encoding (não iniciada).
+Fase 4 — DOM-based XSS Audit (não iniciada).

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 USER_AGENT = f"VulnScanner/{VERSION} (auditoria autorizada)"
 
 
@@ -14,11 +14,18 @@ class ScanConfig:
     connect_timeout: float = 10.0
     total_timeout: float = 20.0  # prazo total por requisição
     dns_timeout: float = 5.0
-    max_requests: int = 10
+    max_requests: int = 30
     max_redirects: int = 5
     max_response_bytes: int = 1_048_576
     allow_local: bool = False
     allowed_redirect_origins: tuple[str, ...] = ()
+    # Limites do módulo xss
+    max_parameters: int = 15
+    max_probes_per_parameter: int = 2
+    max_forms: int = 5
+    max_fields_per_form: int = 10
+    max_html_bytes: int = 524_288
+    max_scan_seconds: float = 60.0
 
     def __post_init__(self) -> None:
         for name in ("connect_timeout", "total_timeout", "dns_timeout"):
@@ -30,6 +37,12 @@ class ScanConfig:
             raise ValueError("max_redirects deve estar entre 0 e 10")
         if not 1024 <= self.max_response_bytes <= 10_485_760:
             raise ValueError("max_response_bytes deve estar entre 1 KiB e 10 MiB")
+
+        for name, low, high in (("max_parameters", 1, 50), ("max_probes_per_parameter", 1, 2),
+                                ("max_forms", 0, 20), ("max_fields_per_form", 1, 50),
+                                ("max_html_bytes", 1024, 10_485_760), ("max_scan_seconds", 1, 600)):
+            if not low <= getattr(self, name) <= high:
+                raise ValueError(f"{name} deve estar entre {low} e {high}")
 
     def to_dict(self) -> dict:
         data = asdict(self)

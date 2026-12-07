@@ -31,6 +31,7 @@ class Status(str, Enum):
 class Evidence:
     description: str
     observed_value: str | None = None
+    details: dict[str, Any] | None = None  # dados estruturados específicos do módulo
 
 
 @dataclass
@@ -69,6 +70,7 @@ class ModuleResult:
     findings: list[Finding] = field(default_factory=list)
     errors: list[dict[str, str]] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)
+    details: dict[str, Any] = field(default_factory=dict)  # cobertura do módulo
 
 
 @dataclass
@@ -93,6 +95,7 @@ class ScanReport:
     limitations: list[str] = field(default_factory=list)
     finished_at: str | None = None
     scanner_version: str = ""
+    module_details: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         data = {k: v for k, v in self.__dict__.items() if k != "findings"}
