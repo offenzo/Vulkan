@@ -17,7 +17,9 @@ from config import ScanConfig
 from core.headers_check import blocks_inline_script, exposure_for
 from core.html_context import Context, Form, extract_forms, locate
 from core.models import Confidence as C, Evidence, Finding, ModuleResult, Status as S
+from core.sensitive_actions import RoutePolicy, assess_form, assess_url, sensitive_words  # noqa: F401
 from core.scorer import calculate_score, reflection_factors, severity_for
+from utils.helpers import decode_body
 from utils.http_client import FetchResult, HTTPClient, HTTPClientError, HTTPResponse, RequestLimitExceeded
 from utils.logger import get_logger
 from utils.url_utils import URLParts, same_origin
@@ -36,12 +38,6 @@ REFERENCES = [
     "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
 ]
 NO_EXECUTION = "Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada."
-_SENSITIVE = frozenset("""delete del remove destroy drop logout logoff signout unsubscribe cancel reset
-update edit create add insert save submit-order pay payment buy purchase checkout transfer withdraw send
-confirm approve reject activate deactivate disable enable revoke purge publish vote subscribe register
-signup excluir apagar remover deletar sair salvar pagar comprar enviar cancelar confirmar transferir
-atualizar cadastrar editar criar adicionar desativar ativar publicar votar""".split())
-_ACTION_KEYS = frozenset({"action", "acao", "cmd", "do", "op", "act", "task", "method", "_method"})
 _PROBEABLE = frozenset({"text", "search", "hidden", "email", "url", "tel", "number", "textarea", "select"})
 _RECOMMENDATIONS = {
     "html_body": "Aplicar codificação de entidades HTML (<, >, &, aspas) na saída.",
@@ -55,15 +51,6 @@ _RECOMMENDATIONS = {
     "comment": "Não refletir dados do usuário em comentários HTML.",
     "rcdata": "Codificar entidades HTML antes de inserir em textarea/title.",
 }
-
-
-def sensitive_words(*texts: str) -> list[str]:
-    """Palavras que sugerem alteração de estado (separa camelCase, _ - / etc.)."""
-    found = set()
-    for text in texts:
-        spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
-        found.update(w for w in re.split(r"[^a-zA-ZÀ-ÿ]+", spaced.lower()) if w in _SENSITIVE)
-    return sorted(found)
 
 
 # ------------------------------------------------------------------ probes
@@ -295,26 +282,14 @@ def url_candidates(url: URLParts) -> list[Candidate]:
     return result
 
 
-def url_sensitivity(url: URLParts) -> str | None:
-    pairs = [s.partition("=") for s in url.query.split("&") if s]
-    texts = [unquote_plus(url.path)] + [unquote_plus(k) for k, _, _ in pairs]
-    texts += [unquote_plus(v) for k, _, v in pairs if unquote_plus(k).lower() in _ACTION_KEYS]
-    words = sensitive_words(*texts)
-    return f"URL sugere ação com alteração de estado ({', '.join(words)})" if words else None
+def url_sensitivity(url: URLParts, policy: RoutePolicy | None = None) -> str | None:
+    """Motivo pelo qual a URL não deve receber probes (None se puder). Ver sensitive_actions."""
+    return assess_url(url, policy).reason
 
 
-def form_sensitivity(form: Form, action: URLParts) -> str | None:
-    if form.overrides:
-        return "botão redefine método ou destino do formulário (inconclusivo)"
-    if any(f.type in ("password", "file") for f in form.fields):
-        return "formulário com campo de senha ou arquivo"
-    if any(re.search(r"csrf|xsrf|authenticity", f.name, re.IGNORECASE) for f in form.fields):
-        return "formulário com token anti-CSRF (indício de alteração de estado)"
-    texts = [unquote_plus(action.path), unquote_plus(action.query), form.descriptor]
-    texts += [f.name for f in form.fields]
-    texts += [f.value for f in form.fields if f.type == "hidden" or f.name.lower() in _ACTION_KEYS]
-    words = sensitive_words(*texts)
-    return f"formulário sugere alteração de estado ({', '.join(words)})" if words else None
+def form_sensitivity(form: Form, action: URLParts, policy: RoutePolicy | None = None) -> str | None:
+    """Motivo pelo qual o formulário não deve ser enviado (None se puder)."""
+    return assess_form(form, action, policy).reason
 
 
 class ReflectionModule:
@@ -347,6 +322,8 @@ class _Session:
         self.limits: list[str] = []
         self.tested = 0
         self.stopped: str | None = None
+        self.policy = RoutePolicy(config.allowed_routes, config.blocked_routes)
+        self.chain: list[dict[str, Any]] = []  # cadeia de respostas do último probe
 
     def _limit(self, message: str) -> None:
         if message not in self.limits:
@@ -393,7 +370,7 @@ class _Session:
     def _url_stage(self) -> list[Candidate]:
         initial = self.fetch.responses[0].url
         candidates = url_candidates(initial)
-        blocked = url_sensitivity(initial)
+        blocked = url_sensitivity(initial, self.policy)
         if blocked:
             for candidate in candidates:
                 self._record(candidate, "not_tested", blocked)
@@ -434,7 +411,7 @@ class _Session:
             if not any(same_origin(action, origin) for origin in allowed):
                 entry.update(outcome="not_tested", reason="action fora do escopo autorizado")
                 continue
-            blocked = form_sensitivity(form, action)
+            blocked = form_sensitivity(form, action, self.policy)
             if blocked:
                 entry.update(outcome="not_tested", reason=blocked)
                 continue
@@ -483,10 +460,15 @@ class _Session:
         response = fetched.final
         assert response is not None
         requested = parse_url(url)
+        self.chain = [{"url": r.url.safe_url, "status": r.status} for r in fetched.responses]
         if fetched.redirect_stopped:
             return probe, "inconclusive", [], response, "redirecionamento bloqueado ou interrompido"
-        if response.url.path != requested.path or not same_origin(response.url, requested):
-            return probe, "inconclusive", [], response, "redirecionamento para fora do endpoint testado"
+        if not same_origin(response.url, requested):
+            return probe, "inconclusive", [], response, "redirecionamento para outra origem (fora do escopo)"
+        if response.status in (429, 503):
+            self.stopped = f"servidor sinalizou sobrecarga (HTTP {response.status}): análise interrompida"
+            self._limit(self.stopped)
+            return probe, "inconclusive", [], response, self.stopped
         if not 200 <= response.status < 300:
             return probe, "inconclusive", [], response, \
                 f"status HTTP {response.status} (possível WAF, filtro ou erro)"
@@ -497,6 +479,9 @@ class _Session:
             self._limit("respostas acima do limite de HTML analisado foram cortadas")
             if state == "none":
                 return probe, "inconclusive", [], response, "reflexão não vista na parte analisada do HTML"
+        if len(fetched.responses) > 1 and state == "none":
+            return probe, "inconclusive", [], response, \
+                f"redirecionado para {response.url.path}: probe não refletido no destino (inconclusivo)"
         return probe, state, reflections, response, ""
 
     def _test(self, candidate: Candidate) -> None:
@@ -505,8 +490,11 @@ class _Session:
             self._record(candidate, "not_tested", reason)
             return
         self.tested += 1
+        chain = list(self.chain)
         info: dict[str, Any] = {"probe_id": probe.token,
                                 "http_status": response.status if response else None}
+        if len(chain) > 1:
+            info["redirect_chain"] = chain
         if state == "inconclusive":
             self._record(candidate, "inconclusive", reason, **info)
             return
@@ -557,10 +545,11 @@ class _Session:
             return
         self._record(candidate, verdict.outcome, verdict.reason, **info)
         self.result.findings.append(
-            self._finding(candidate, probe, response, reflection, verdict, reproduced, len(reflections)))
+            self._finding(candidate, probe, response, reflection, verdict, reproduced, len(reflections), chain))
 
     def _finding(self, candidate: Candidate, probe: Probe, response: HTTPResponse,
-                 reflection: Reflection, verdict: Verdict, reproduced: bool, count: int) -> Finding:
+                 reflection: Reflection, verdict: Verdict, reproduced: bool, count: int,
+                 chain: list[dict[str, Any]] | None = None) -> Finding:
         status = {"potential": S.POTENTIAL, "informational": S.INFORMATIONAL,
                   "encoded": S.NOT_VULNERABLE}[verdict.outcome]
         kind = reflection.context.kind
@@ -580,6 +569,10 @@ class _Session:
             "breaking_characters": [CHAR_NAMES[c] for c in verdict.breaking],
             "http_status": response.status, "occurrences": count, "reproduced": reproduced,
             "reason": verdict.reason, "confidence": verdict.confidence.value, "limitations": limitations}
+        if chain and len(chain) > 1:
+            details["redirect_chain"] = chain
+            limitations.append("Resposta analisada após redirecionamento de mesma origem; "
+                               "a resposta original está em redirect_chain.")
         endpoint = candidate.endpoint
         return Finding(
             category=CATEGORY, title=f"{title}: parâmetro '{candidate.label}'",
@@ -614,9 +607,4 @@ def _signature(reflections: list[Reflection]) -> set[tuple]:
 
 
 def _decode(response: HTTPResponse, limit: int) -> str:
-    content_type = ", ".join(response.get_all("content-type"))
-    match = re.search(r"charset\s*=\s*\"?([\w.:-]+)", content_type, re.IGNORECASE)
-    try:
-        return response.body[:limit].decode(match.group(1) if match else "utf-8", errors="replace")
-    except (LookupError, ValueError):
-        return response.body[:limit].decode("utf-8", errors="replace")
+    return decode_body(response.body, ", ".join(response.get_all("content-type")), limit)

@@ -221,6 +221,10 @@ class Form:
     descriptor: str  # id, name, class e rótulos de botões (para detectar ações sensíveis)
     fields: list[FormField] = field(default_factory=list)
     overrides: bool = False  # botão com formmethod/formaction
+    ident: str = ""  # id, name e class do <form>
+    texts: list[str] = field(default_factory=list)  # texto visível de botões que enviam
+    labels: list[str] = field(default_factory=list)  # aria-label e title de elementos do formulário
+    confirm: bool = False  # data-confirm ou confirm() em onsubmit/onclick
 
 
 class _FormParser(HTMLParser):
@@ -232,6 +236,7 @@ class _FormParser(HTMLParser):
         self._select: list | None = None  # [nome, primeiro, selecionado]
         self._textarea: FormField | None = None
         self._button = False
+        self._skip_text = False  # botão type=reset não envia nada
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         data = {k: v or "" for k, v in attrs}
@@ -240,17 +245,23 @@ class _FormParser(HTMLParser):
         if tag == "form" and self._form is None:
             self._form = Form(data.get("method", "get").strip().lower() or "get", data.get("action", ""),
                               " ".join(data.get(k, "") for k in ("id", "name", "class")))
+            self._form.ident = self._form.descriptor
             self.forms.append(self._form)
+            self._annotate(self._form, data)
             return
         form = self._form
         if form is None:
             return
+        self._annotate(form, data)
         kind = data.get("type", "").lower()
         if "formmethod" in data or "formaction" in data:
             form.overrides = True
         if tag == "button" or (tag == "input" and kind in ("submit", "button", "image", "reset")):
             form.descriptor += " " + " ".join(data.get(k, "") for k in ("name", "value", "id"))
+            if tag == "input" and kind != "reset" and data.get("value", "").strip():
+                form.texts.append(data["value"].strip())
             self._button = tag == "button"
+            self._skip_text = kind == "reset"
             return
         if "disabled" in data:
             return
@@ -274,11 +285,20 @@ class _FormParser(HTMLParser):
             if "selected" in data:
                 self._select[2] = value
 
+    @staticmethod
+    def _annotate(form: Form, data: dict[str, str]) -> None:
+        """Registra rótulos acessíveis e pedidos de confirmação de qualquer elemento do formulário."""
+        form.labels += [data[k] for k in ("aria-label", "title") if data.get(k)]
+        if "data-confirm" in data or any("confirm(" in data.get(k, "").lower() for k in ("onsubmit", "onclick")):
+            form.confirm = True
+
     def handle_data(self, data: str) -> None:
         if self._textarea:
             self._textarea.value += data
         elif self._button and self._form:
             self._form.descriptor += " " + data
+            if data.strip() and not self._skip_text:
+                self._form.texts.append(data.strip())
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "form":

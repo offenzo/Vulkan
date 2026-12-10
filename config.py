@@ -26,6 +26,10 @@ class ScanConfig:
     max_fields_per_form: int = 10
     max_html_bytes: int = 524_288
     max_scan_seconds: float = 60.0
+    # Controle de ritmo e escopo de rotas (padrões glob sobre o caminho, ex.: /admin/*)
+    request_interval: float = 0.0  # segundos mínimos entre requisições
+    allowed_routes: tuple[str, ...] = ()  # rotas liberadas (anulam só sinais semânticos)
+    blocked_routes: tuple[str, ...] = ()  # rotas que nunca recebem probes
 
     def __post_init__(self) -> None:
         for name in ("connect_timeout", "total_timeout", "dns_timeout"):
@@ -43,10 +47,17 @@ class ScanConfig:
                                 ("max_html_bytes", 1024, 10_485_760), ("max_scan_seconds", 1, 600)):
             if not low <= getattr(self, name) <= high:
                 raise ValueError(f"{name} deve estar entre {low} e {high}")
+        if not 0 <= self.request_interval <= 60:
+            raise ValueError("request_interval deve estar entre 0 e 60 segundos")
+        for name in ("allowed_routes", "blocked_routes"):
+            for pattern in getattr(self, name):
+                if not pattern.startswith("/") or len(pattern) > 200 or any(c.isspace() for c in pattern):
+                    raise ValueError(f"{name}: padrão inválido (deve começar com / e não ter espaços)")
 
     def to_dict(self) -> dict:
         data = asdict(self)
-        data["allowed_redirect_origins"] = list(self.allowed_redirect_origins)
+        for key in ("allowed_redirect_origins", "allowed_routes", "blocked_routes"):
+            data[key] = list(getattr(self, key))
         return data
 
 

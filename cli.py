@@ -20,6 +20,7 @@ except ImportError as exc:
     sys.exit(f"Dependência ou arquivo do projeto ausente: {exc}")
 
 EXIT_OK, EXIT_SCAN_FAILED, EXIT_USAGE, EXIT_OUTPUT, EXIT_INTERRUPTED = 0, 1, 2, 3, 130
+DEFAULTS = ScanConfig()  # fonte única dos padrões de limites
 NOTICE = "Use somente em sistemas próprios, de laboratório ou com autorização explícita."
 
 
@@ -37,18 +38,24 @@ def build_parser() -> argparse.ArgumentParser:
                       help="permitir loopback/redes privadas (laboratório autorizado)")
     scan.add_argument("--allow-redirect-origin", action="append", default=[], metavar="ORIGEM",
                       help="autorizar redirecionamento para esta origem, ex.: https://exemplo.com")
-    scan.add_argument("--timeout", type=float, default=10.0, help="timeout de conexão/leitura em segundos")
-    scan.add_argument("--total-timeout", type=float, default=20.0, help="prazo total por requisição")
-    scan.add_argument("--max-redirects", type=int, default=5)
-    scan.add_argument("--max-requests", type=int, default=30)
-    scan.add_argument("--max-params", type=int, default=15, help="xss: máximo de parâmetros")
-    scan.add_argument("--probes-per-param", type=int, default=2, choices=(1, 2),
+    scan.add_argument("--timeout", type=float, default=DEFAULTS.connect_timeout, help="timeout de conexão/leitura em segundos")
+    scan.add_argument("--total-timeout", type=float, default=DEFAULTS.total_timeout, help="prazo total por requisição")
+    scan.add_argument("--max-redirects", type=int, default=DEFAULTS.max_redirects)
+    scan.add_argument("--max-requests", type=int, default=DEFAULTS.max_requests)
+    scan.add_argument("--max-params", type=int, default=DEFAULTS.max_parameters, help="xss: máximo de parâmetros")
+    scan.add_argument("--probes-per-param", type=int, default=DEFAULTS.max_probes_per_parameter, choices=(1, 2),
                       help="xss: 2 repete o probe quando há risco potencial")
-    scan.add_argument("--max-forms", type=int, default=5, help="xss: máximo de formulários")
-    scan.add_argument("--max-fields", type=int, default=10, help="xss: campos por formulário")
-    scan.add_argument("--max-html-bytes", type=int, default=524_288, help="xss: HTML analisado")
-    scan.add_argument("--max-scan-time", type=float, default=60.0, help="xss: tempo máximo (s)")
-    scan.add_argument("--max-bytes", type=int, default=1_048_576, help="limite do corpo da resposta")
+    scan.add_argument("--max-forms", type=int, default=DEFAULTS.max_forms, help="xss: máximo de formulários")
+    scan.add_argument("--max-fields", type=int, default=DEFAULTS.max_fields_per_form, help="xss: campos por formulário")
+    scan.add_argument("--max-html-bytes", type=int, default=DEFAULTS.max_html_bytes, help="xss: HTML analisado")
+    scan.add_argument("--max-scan-time", type=float, default=DEFAULTS.max_scan_seconds, help="xss: tempo máximo (s)")
+    scan.add_argument("--max-bytes", type=int, default=DEFAULTS.max_response_bytes, help="limite do corpo da resposta")
+    scan.add_argument("--request-interval", type=float, default=DEFAULTS.request_interval,
+                      help="segundos mínimos entre requisições")
+    scan.add_argument("--allow-route", action="append", default=[], metavar="PADRAO",
+                      help="rota liberada para probes, glob sobre o caminho (ex.: /busca/*)")
+    scan.add_argument("--block-route", action="append", default=[], metavar="PADRAO",
+                      help="rota que nunca recebe probes (tem prioridade sobre --allow-route)")
     scan.add_argument("--no-color", action="store_true")
     scan.add_argument("-v", "--verbose", action="store_true", help="logs no stderr")
     scan.add_argument("--log-file", metavar="ARQUIVO")
@@ -57,6 +64,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _error(message: str) -> None:
     print(f"Erro: {message}", file=sys.stderr)
+
+
+def _discard_stdout() -> None:
+    """Aponta o descritor da saída padrão para /dev/null após um pipe fechado, evitando que o
+    esvaziamento de buffers no encerramento do Python gere outro erro."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull, sys.stdout.fileno())
+        finally:
+            os.close(devnull)
+    except (OSError, ValueError, AttributeError):
+        pass  # sem descritor real (ex.: stdout substituído): nada a redirecionar
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -76,7 +96,8 @@ def main(argv: list[str] | None = None) -> int:
             allowed_redirect_origins=origins, max_parameters=args.max_params,
             max_probes_per_parameter=args.probes_per_param, max_forms=args.max_forms,
             max_fields_per_form=args.max_fields, max_html_bytes=args.max_html_bytes,
-            max_scan_seconds=args.max_scan_time)
+            max_scan_seconds=args.max_scan_time, request_interval=args.request_interval,
+            allowed_routes=tuple(args.allow_route), blocked_routes=tuple(args.block_route))
     except (ValidationError, ValueError) as exc:
         _error(str(exc))
         return EXIT_USAGE
@@ -85,18 +106,6 @@ def main(argv: list[str] | None = None) -> int:
     print(NOTICE, file=sys.stderr)
     try:
         report = Runner(config, modules=[AVAILABLE_MODULES[n]() for n in names]).run(args.url)
-        color = (not args.no_color and "NO_COLOR" not in os.environ
-                 and os.environ.get("TERM") != "dumb" and sys.stdout.isatty())
-        text = render_terminal(report, color)
-        encoding = sys.stdout.encoding or "utf-8"
-        print(text.encode(encoding, "replace").decode(encoding))
-        if args.output:
-            try:
-                export_json(report, args.output)
-            except OSError as exc:
-                _error(f"não foi possível gravar {args.output}: {exc}")
-                return EXIT_OUTPUT
-            print(f"\nRelatório JSON salvo em: {args.output}")
     except KeyboardInterrupt:
         _error("análise interrompida pelo usuário")
         return EXIT_INTERRUPTED
@@ -104,7 +113,34 @@ def main(argv: list[str] | None = None) -> int:
         get_logger("cli").debug("Erro inesperado", exc_info=True)
         _error(f"falha inesperada ({type(exc).__name__}): {exc}. Use --log-file para detalhes.")
         return EXIT_SCAN_FAILED
-    return EXIT_OK if report.executed_modules else EXIT_SCAN_FAILED
+    status = EXIT_OK if report.executed_modules else EXIT_SCAN_FAILED
+    # 1) JSON primeiro: a gravação não depende da saída no terminal (ex.: pipe fechado).
+    if args.output:
+        try:
+            export_json(report, args.output)
+        except (OSError, ValueError) as exc:
+            _error(f"não foi possível gravar {args.output}: {exc}")
+            status = EXIT_OUTPUT
+        else:
+            print(f"Relatório JSON salvo em: {args.output}", file=sys.stderr)
+    # 2) Terminal depois.
+    try:
+        color = (not args.no_color and "NO_COLOR" not in os.environ
+                 and os.environ.get("TERM") != "dumb" and sys.stdout.isatty())
+        text = render_terminal(report, color)
+        encoding = sys.stdout.encoding or "utf-8"
+        print(text.encode(encoding, "replace").decode(encoding))
+        sys.stdout.flush()
+    except BrokenPipeError:
+        _discard_stdout()  # consumidor fechou o pipe (ex.: `| head`): encerra sem traceback
+    except KeyboardInterrupt:
+        _error("exibição interrompida pelo usuário")
+        return EXIT_INTERRUPTED
+    except Exception as exc:
+        get_logger("cli").debug("Erro ao exibir o relatório", exc_info=True)
+        _error(f"falha ao exibir o relatório ({type(exc).__name__}): {exc}")
+        status = EXIT_SCAN_FAILED if status == EXIT_OK else status
+    return status
 
 
 if __name__ == "__main__":

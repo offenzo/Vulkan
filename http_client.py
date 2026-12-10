@@ -5,6 +5,7 @@ import http.client
 import socket
 import ssl
 import threading
+import time
 from dataclasses import dataclass, field
 from urllib.parse import urljoin
 
@@ -95,11 +96,22 @@ class HTTPClient:
         self.resolver = resolver
         self.ssl_context = ssl_context or ssl.create_default_context()
         self.requests_made = 0
+        self._last_request: float | None = None
+
+    def _pace(self) -> None:
+        """Respeita o intervalo mínimo configurado entre requisições."""
+        interval = self.config.request_interval
+        if interval > 0 and self._last_request is not None:
+            wait = interval - (time.monotonic() - self._last_request)
+            if wait > 0:
+                time.sleep(wait)
+        self._last_request = time.monotonic()
 
     def _request(self, url: URLParts, address: str) -> HTTPResponse:
         if self.requests_made >= self.config.max_requests:
             raise RequestLimitExceeded(f"Limite de {self.config.max_requests} requisições atingido")
         self.requests_made += 1
+        self._pace()
         context = self.ssl_context if url.scheme == "https" else None
         conn = _PinnedConnection(url, address, self.config.connect_timeout, context)
         expired = threading.Event()

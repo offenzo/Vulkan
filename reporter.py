@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from core.models import ScanReport, Severity, Status
+from utils.helpers import clean_text
 
 _COLORS = {Severity.CRITICAL: "1;35", Severity.HIGH: "1;31", Severity.MEDIUM: "33",
            Severity.LOW: "36", Severity.INFORMATIONAL: "37"}
@@ -14,9 +15,7 @@ _MARKS = {Severity.CRITICAL: "!!!!", Severity.HIGH: "!!! ", Severity.MEDIUM: "!!
           Severity.LOW: "!   ", Severity.INFORMATIONAL: "i   "}
 
 
-def clean(text: object) -> str:
-    """Neutraliza caracteres de controle vindos do servidor (injeção no terminal)."""
-    return "".join(c if c.isprintable() else "?" for c in str(text))
+clean = clean_text  # nome público mantido por compatibilidade
 
 
 def render_terminal(report: ScanReport, color: bool = False) -> str:
@@ -85,6 +84,9 @@ def _render_xss(data: dict, paint) -> list[str]:
     for item in data["parameters"]:
         lines.append(f"- {clean(item['parameter'])} [{item['source']}] {clean(item['endpoint'])}: "
                      f"{_OUTCOMES[item['outcome']]} — {clean(item['reason'])}")
+        if item.get("redirect_chain"):
+            chain = " -> ".join(f"{c['status']} {clean(c['url'])}" for c in item["redirect_chain"])
+            lines.append(f"    redirecionamento: {chain}")
         for occurrence in item.get("occurrences", []):
             encoding = ", ".join(f"{k}={v}" for k, v in occurrence["encoding"].items())
             lines += [f"    reflexão {item['reflection']} em {clean(occurrence['context'])}",
@@ -101,13 +103,19 @@ def to_json(report: ScanReport) -> str:
 
 
 def export_json(report: ScanReport, path: str) -> None:
-    """Grava o relatório de forma atômica (permissão 0600). Levanta OSError."""
+    """Grava o relatório de forma atômica (arquivo temporário + os.replace, modo 0600) e confere
+    a integridade relendo o resultado. Levanta OSError (ou ValueError se a conferência falhar)."""
     destination = Path(path)
+    content = to_json(report) + "\n"
     handle, temp = tempfile.mkstemp(prefix=".vs-", suffix=".tmp", dir=destination.parent)
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write(to_json(report) + "\n")
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temp, destination)
     finally:
         if os.path.exists(temp):
             os.unlink(temp)
+    if json.loads(destination.read_text(encoding="utf-8")).get("target_url") != report.target_url:
+        raise ValueError(f"relatório gravado em {path} não confere com o original")

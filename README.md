@@ -58,6 +58,8 @@ Usam apenas servidores locais e respostas simuladas. O teste de TLS requer `open
 | `core/reporter.py` | terminal e JSON |
 | `utils/validators.py` | validação de URL e proteção SSRF |
 | `utils/http_client.py` | GET com IP fixado, limites e redirecionamentos |
+| `core/sensitive_actions.py` | avaliação por sinais de rotas/formulários com possível alteração de estado |
+| `utils/helpers.py` | `clean_text` e `decode_body` (genéricos, sem dependência de `core/`) |
 | `utils/url_utils.py`, `utils/logger.py` | URLs/origens e logs |
 
 Novo módulo: classe com `name` e `analyze(FetchResult) -> ModuleResult`, registrada em
@@ -127,10 +129,33 @@ sessão/autenticação e 0,7 nas demais. Os valores são heurísticos (não são
   regex e comentários JavaScript não são avaliados a fundo.
 - Esquemas como `javascript:` não são enviados; controle do início de URL é só POTENTIAL/LOW.
 - Palavras sensíveis são heurística: um GET que altera estado com nome neutro pode ser sondado.
-- Redirecionamentos de mesma origem após um probe são seguidos (e classificados como inconclusivos).
+- Palavras-chave de ações sensíveis são heurística: um GET que altera estado com nome neutro e sem outros sinais pode ser sondado.
 - O limite de tempo é verificado antes de cada envio; a requisição em curso pode excedê-lo.
 - No máximo 25 reflexões por resposta; campos com `form=` fora do `<form>` são ignorados.
 
+## Etapa 4.1 — estabilização (resumo)
+
+- **Configuração central:** `ScanConfig` é a fonte única; os padrões da CLI vêm dele.
+  Novos: `--request-interval`, `--allow-route`, `--block-route` (padrões glob sobre o caminho).
+- **Saída:** o JSON (`--output`) é gravado e conferido **antes** da saída no terminal, de forma
+  atômica (temporário + `os.replace`, modo 0600). Com `| head`, a CLI encerra sem traceback e o
+  JSON permanece íntegro. A mensagem "Relatório JSON salvo" vai para o stderr.
+- **Redirecionamentos após probes:** na mesma origem o destino é analisado (a cadeia original fica em
+  `redirect_chain`); se o probe não aparece no destino, o resultado é inconclusivo; outra origem
+  nunca amplia o escopo. Cada salto é revalidado (SSRF, portas, metadados).
+- **Sobrecarga:** HTTP 429/503 interrompe os probes restantes (marcados como não testados).
+- **Ações sensíveis:** pontuação por sinais (rota, parâmetros, texto de botões, `aria-label`/`title`,
+  `data-confirm`, CSRF, senha/arquivo, método/destino redefinidos). Limite: 3 pontos. Palavras fortes
+  (excluir, logout, pagar...) valem 3 na rota ou no botão; fracas (atualizar, salvar...) valem 1 e só
+  bloqueiam combinadas com outros sinais. `--allow-route` anula só os sinais semânticos;
+  `--block-route` sempre bloqueia e vence a lista de permitidas.
+
+## Regras arquiteturais (testadas em `tests/test_architecture.py`)
+
+- Sem ciclos de importação; `utils/` nunca importa `core/`; a raiz só contém `cli.py` e `config.py`.
+- `reflection_check` mantém `sensitive_words`, `url_sensitivity` e `form_sensitivity` como wrappers
+  de `core/sensitive_actions.py`. Depende de `headers_check` (CSP e exposição), em um só sentido.
+
 ## Próxima etapa
 
-Fase 4 — DOM-based XSS Audit (não iniciada).
+Etapa 4.2 — crawling controlado e autenticação (não iniciada; aguarda autorização).
