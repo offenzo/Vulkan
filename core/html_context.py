@@ -225,6 +225,8 @@ class Form:
     texts: list[str] = field(default_factory=list)  # texto visível de botões que enviam
     labels: list[str] = field(default_factory=list)  # aria-label e title de elementos do formulário
     confirm: bool = False  # data-confirm ou confirm() em onsubmit/onclick
+    form_id: str = ""
+    form_name: str = ""
 
 
 class _FormParser(HTMLParser):
@@ -246,6 +248,7 @@ class _FormParser(HTMLParser):
             self._form = Form(data.get("method", "get").strip().lower() or "get", data.get("action", ""),
                               " ".join(data.get(k, "") for k in ("id", "name", "class")))
             self._form.ident = self._form.descriptor
+            self._form.form_id, self._form.form_name = data.get("id", ""), data.get("name", "")
             self.forms.append(self._form)
             self._annotate(self._form, data)
             return

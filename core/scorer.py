@@ -46,6 +46,19 @@ def reflection_factors(risk: str, status: Status, exposure: float, csp_blocks_in
                        -1.0 if csp_blocks_inline else 0.0)
 
 
+# Impacto por tipo de sink do módulo dom (análise estática: sem execução, nunca CONFIRMED).
+_DOM_IMPACT = {"html": 8.0, "js": 8.5, "script_src": 7.0, "nav": 6.0}
+
+
+def dom_factors(sink_kind: str, status: Status, exposure: float, csp_blocks_inline: bool) -> RiskFactors:
+    """Fatores para fluxos DOM XSS. CSP restritiva reduz o risco, sem eliminá-lo."""
+    if status is Status.NOT_VULNERABLE:
+        return RiskFactors(0.0)
+    if status is Status.INFORMATIONAL:
+        return RiskFactors(1.0, 0.2, exposure)
+    return RiskFactors(_DOM_IMPACT.get(sink_kind, 5.0), 0.6, exposure, -1.0 if csp_blocks_inline else 0.0)
+
+
 def severity_for(score: float) -> Severity:
     if not 0.0 <= score <= 10.0:
         raise ValueError("score fora do intervalo 0-10")

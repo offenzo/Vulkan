@@ -1,4 +1,4 @@
-# Vuln Scanner — Fases 1 a 3
+# Vuln Scanner — Fases 1 a 3 + crawler controlado
 
 Análise **não destrutiva** de cabeçalhos HTTP, cookies e reflexão em parâmetros GET (Reflected XSS).
 Não é uma avaliação completa de segurança.
@@ -86,7 +86,7 @@ fases anteriores, use `--module headers`.
 
 ## Segurança do scanner
 
-- Somente `http`/`https`, somente GET; sem crawling.
+- Somente `http`/`https`, somente GET; crawling opcional e restrito à mesma origem (módulo `crawl`).
 - Todos os IPs resolvidos são validados e a conexão é feita ao IP validado (anti DNS rebinding);
   `Host`, SNI e verificação do certificado usam o nome original.
 - Link-local, metadados de nuvem, multicast, reservados, portas de serviços sensíveis e formas
@@ -156,6 +156,49 @@ sessão/autenticação e 0,7 nas demais. Os valores são heurísticos (não são
 - `reflection_check` mantém `sensitive_words`, `url_sensitivity` e `form_sensitivity` como wrappers
   de `core/sensitive_actions.py`. Depende de `headers_check` (CSP e exposição), em um só sentido.
 
+## Módulo crawl (crawler controlado)
+
+```bash
+python cli.py scan http://127.0.0.1:8000 --module crawl --allow-local --output crawl.json
+python cli.py scan http://127.0.0.1:8000 --module all --allow-local     # crawl + headers + xss nas páginas descobertas
+```
+
+- Mesma origem estrita (esquema + host + porta); subdomínios, outras portas, `http`/`https` trocados e esquemas
+  `mailto:`, `javascript:`, `data:`, `tel:`, `blob:` são rejeitados e registrados com o motivo.
+- Somente GET. Formulários são **mapeados e nunca enviados** (nem GET); formulários com ação fora do escopo são
+  registrados como rejeitados, sem requisição.
+- Três identidades separadas: página (rota + nomes de parâmetros: controla visitas e ciclos), URL de análise
+  (rota + pares nome/valor) e inventário de parâmetros.
+- Limites (`--crawl-depth`, `--crawl-pages`, `--crawl-links-per-page`, `--crawl-forms`, `--crawl-requests`,
+  `--crawl-duration`, `--crawl-delay`, `--crawl-concurrency` (somente 1)); `--crawl-requests` nunca ultrapassa o
+  orçamento global `--max-requests`. Em HTTP 429/503 o crawl para, registra `Retry-After` e não retenta.
+- Valores de parâmetros com nomes sensíveis (token, senha, sessão…) e campos de senha/CSRF são omitidos do relatório.
+- No modo `all`, `headers` e `xss` reutilizam as respostas das páginas visitadas; achados de cabeçalhos repetidos entre
+  páginas são consolidados e parâmetros já testados em outra página não são testados de novo.
+- Não faz: autenticação, XSS armazenado, DOM XSS, envio de POST, execução de JavaScript.
+
+## Módulo dom (DOM XSS, análise estática)
+
+```bash
+python cli.py scan http://127.0.0.1:8000 --module dom --allow-local --output dom.json
+python cli.py scan http://127.0.0.1:8000 --module all --allow-local   # inclui as páginas do crawler
+```
+
+- Coleta scripts inline e externos **da mesma origem** (via `classify_url`, cliente HTTP e orçamento global);
+  outros domínios, `javascript:`/`data:` e tipos não JavaScript são registrados como ignorados e nunca requisitados.
+- Tokenizador (`core/js_tokens.py`) + parser leve (`core/js_parser.py`) em Python puro, sem dependências.
+- Rastreia source → variáveis → sink: `let/const/var`, reatribuição, concatenação, template strings, destructuring,
+  `URLSearchParams`/`URL`, métodos de string e funções locais. Em handlers de `message`, só `event.data` é source.
+- Sinks de HTML, de execução JS, de navegação (só com valor sem prefixo constante) e de script. `textContent`,
+  `innerText` e `createTextNode` são seguros; `setTimeout` com função não é sink.
+- Sanitização por comportamento (bibliotecas conhecidas por nome qualificado exato; `.replace` global com entidades),
+  nunca pelo nome (`sanitize`, `escape`…). Sanitização inadequada ao contexto mantém o finding.
+- Nunca CONFIRMED. Confiança: ALTA fluxo direto; MÉDIA rastreamento parcial/cookie/referrer/origin checada; BAIXA chamada
+  não analisada ou sanitização parcial. Limites: `--dom-scripts`, `--dom-script-size`, `--dom-total-size`, `--dom-time`,
+  `--dom-findings`, `--dom-ast-nodes`.
+- Limitações: sem execução/navegador; sem fluxos entre arquivos, `eval` indireto, propriedades computadas, closures complexas,
+  manipuladores `onclick="..."` em atributos HTML; código minificado pode ser rastreado de forma incompleta.
+
 ## Próxima etapa
 
-Etapa 4.2 — crawling controlado e autenticação (não iniciada; aguarda autorização).
+Autenticação e demais recursos da Etapa 4 (não iniciados; aguardam autorização).

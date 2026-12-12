@@ -31,6 +31,12 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             pass  # o cliente encerrou (teste de timeout)
 
+    def do_POST(self):  # noqa: N802
+        """Registra qualquer POST: o scanner nunca deve enviá-los."""
+        self.server.posted.append(self.path)
+        self.send_response(200)
+        self.end_headers()
+
     def log_message(self, *args):
         pass
 
@@ -41,12 +47,17 @@ class LocalServer:
         self.httpd.daemon_threads = True
         self.httpd.routes = {}
         self.httpd.requested = []
+        self.httpd.posted = []
         self.httpd.app = None  # função(caminho) -> (status, cabeçalhos, corpo)
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
 
     def route(self, path, status=200, headers=(), body=b"", delay=0):
         self.httpd.routes[path] = (status, list(headers), body, delay)
 
+
+    @property
+    def posted(self):
+        return self.httpd.posted
 
     @property
     def requested(self):

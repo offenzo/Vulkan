@@ -301,6 +301,7 @@ class ReflectionModule:
         self.client: HTTPClient | None = None
         self.config: ScanConfig | None = None
         self.clock: Callable[[], float] = time.monotonic
+        self.tested: set[tuple[str, str, str]] = set()  # (origem, rota, parâmetro) já avaliados em outras páginas
 
     def bind(self, client: HTTPClient, config: ScanConfig) -> None:
         self.client, self.config = client, config
@@ -308,13 +309,14 @@ class ReflectionModule:
     def analyze(self, fetch: FetchResult) -> ModuleResult:
         if self.client is None or self.config is None:
             raise RuntimeError("Módulo xss sem cliente HTTP (bind não chamado)")
-        return _Session(self.client, self.config, fetch, self.clock).run()
+        return _Session(self.client, self.config, fetch, self.clock, self.tested).run()
 
 
 class _Session:
     def __init__(self, client: HTTPClient, config: ScanConfig, fetch: FetchResult,
-                 clock: Callable[[], float]) -> None:
+                 clock: Callable[[], float], shared: set | None = None) -> None:
         self.client, self.config, self.fetch, self.clock = client, config, fetch, clock
+        self.shared = shared if shared is not None else set()
         self.deadline = clock() + config.max_scan_seconds
         self.result = ModuleResult()
         self.parameters: list[dict[str, Any]] = []
@@ -350,6 +352,8 @@ class _Session:
             if key in seen:
                 self._record(candidate, "not_tested", "parâmetro já avaliado neste endpoint")
                 continue
+            if key in self.shared:  # já avaliado em outra página do mesmo escaneamento (ex.: busca no cabeçalho)
+                continue
             seen.add(key)
             if self.stopped is None and self.tested >= self.config.max_parameters:
                 self._limit(f"limite de {self.config.max_parameters} parâmetros atingido")
@@ -365,6 +369,7 @@ class _Session:
                 self._record(candidate, "inconclusive", f"falha interna: {type(exc).__name__}")
                 self.result.errors.append({"source": "xss", "kind": "check_error",
                                            "message": f"{type(exc).__name__}: {exc}"})
+        self.shared |= seen
         return self._finish()
 
     def _url_stage(self) -> list[Candidate]:

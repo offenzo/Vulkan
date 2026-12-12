@@ -30,6 +30,22 @@ class ScanConfig:
     request_interval: float = 0.0  # segundos mínimos entre requisições
     allowed_routes: tuple[str, ...] = ()  # rotas liberadas (anulam só sinais semânticos)
     blocked_routes: tuple[str, ...] = ()  # rotas que nunca recebem probes
+    # Crawler controlado (módulo 'crawl'): valores conservadores
+    max_crawl_depth: int = 2
+    max_crawl_pages: int = 20
+    max_crawl_links_per_page: int = 50
+    max_crawl_forms: int = 20
+    max_crawl_requests: int = 15  # sempre limitado também pelo orçamento global restante
+    max_crawl_duration: float = 30.0
+    crawl_request_delay: float = 0.0  # espera extra entre requisições do crawler (s)
+    crawl_concurrency: int = 1  # somente execução sequencial é suportada
+    # Módulo 'dom' (DOM XSS, análise estática): sem orçamento de requisições próprio
+    max_dom_scripts: int = 20  # scripts (inline + externos) analisados
+    max_dom_script_size: int = 262_144  # bytes por script
+    max_dom_total_size: int = 1_048_576  # bytes somados
+    max_dom_analysis_time: float = 20.0  # segundos
+    max_dom_findings: int = 50
+    max_dom_ast_nodes: int = 50_000  # tokens por script
 
     def __post_init__(self) -> None:
         for name in ("connect_timeout", "total_timeout", "dns_timeout"):
@@ -47,6 +63,19 @@ class ScanConfig:
                                 ("max_html_bytes", 1024, 10_485_760), ("max_scan_seconds", 1, 600)):
             if not low <= getattr(self, name) <= high:
                 raise ValueError(f"{name} deve estar entre {low} e {high}")
+        for name, low, high in (("max_crawl_depth", 0, 5), ("max_crawl_pages", 1, 200),
+                                ("max_crawl_links_per_page", 1, 500), ("max_crawl_forms", 0, 200),
+                                ("max_crawl_requests", 1, 200), ("max_crawl_duration", 1, 3600),
+                                ("crawl_request_delay", 0, 60)):
+            if not low <= getattr(self, name) <= high:
+                raise ValueError(f"{name} deve estar entre {low} e {high}")
+        for name, low, high in (("max_dom_scripts", 1, 200), ("max_dom_script_size", 1024, 5_242_880),
+                                ("max_dom_total_size", 1024, 20_971_520), ("max_dom_analysis_time", 1, 600),
+                                ("max_dom_findings", 1, 500), ("max_dom_ast_nodes", 1000, 1_000_000)):
+            if not low <= getattr(self, name) <= high:
+                raise ValueError(f"{name} deve estar entre {low} e {high}")
+        if self.crawl_concurrency != 1:
+            raise ValueError("crawl_concurrency deve ser 1 (somente execução sequencial é suportada)")
         if not 0 <= self.request_interval <= 60:
             raise ValueError("request_interval deve estar entre 0 e 60 segundos")
         for name in ("allowed_routes", "blocked_routes"):

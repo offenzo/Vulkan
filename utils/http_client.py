@@ -96,6 +96,7 @@ class HTTPClient:
         self.resolver = resolver
         self.ssl_context = ssl_context or ssl.create_default_context()
         self.requests_made = 0
+        self.request_ceiling: int | None = None  # teto temporário de requisições (usado pelo crawler)
         self._last_request: float | None = None
 
     def _pace(self) -> None:
@@ -110,6 +111,8 @@ class HTTPClient:
     def _request(self, url: URLParts, address: str) -> HTTPResponse:
         if self.requests_made >= self.config.max_requests:
             raise RequestLimitExceeded(f"Limite de {self.config.max_requests} requisições atingido")
+        if self.request_ceiling is not None and self.requests_made >= self.request_ceiling:
+            raise RequestLimitExceeded("Orçamento de requisições do crawler esgotado")
         self.requests_made += 1
         self._pace()
         context = self.ssl_context if url.scheme == "https" else None

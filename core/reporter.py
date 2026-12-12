@@ -55,13 +55,21 @@ def render_terminal(report: ScanReport, color: bool = False) -> str:
                   f"    alvo: {clean(f.target)}",
                   f"    evidência: {clean(f.evidence.description)}"]
         details = f.evidence.details
-        if details:
+        if details and "flow_path" in details:
+            lines.append(f"    fluxo: {' → '.join(clean(x) for x in details['flow_path'])} "
+                         f"(linha {details['sink']['line']}, script {clean(details['script']['label'])})")
+            lines += [f"    limitação: {clean(x)}" for x in details["limitations"][2:]]
+        elif details:
             lines.append(f"    probe {clean(details['probe_id'])} | contexto {clean(details['context'])} "
                          f"| HTTP {details['http_status']}")
             lines.append(f"    enviado: {clean(details['sent_value'])}")
         if f.evidence.observed_value is not None:
             lines.append(f"    observado: {clean(f.evidence.observed_value)[:300]}")
         lines.append(f"    recomendação: {clean(f.recommendation)}")
+    if "crawl" in report.module_details:
+        lines += _render_crawl(report.module_details["crawl"], paint)
+    if "dom" in report.module_details:
+        lines += _render_dom(report.module_details["dom"], paint)
     if "xss" in report.module_details:
         lines += _render_xss(report.module_details["xss"], paint)
     if report.errors:
@@ -74,6 +82,87 @@ def render_terminal(report: ScanReport, color: bool = False) -> str:
 _OUTCOMES = {"potential": "RISCO POTENCIAL", "informational": "REFLEXÃO (informativo)",
              "encoded": "REFLETIDO E CODIFICADO", "not_reflected": "NÃO REFLETIDO",
              "inconclusive": "INCONCLUSIVO", "not_tested": "NÃO TESTADO"}
+
+
+_REASONS = {"other_domain": "outro domínio", "subdomain": "subdomínio", "different_port": "outra porta",
+            "different_scheme": "outro esquema (http/https)", "ignored_scheme": "esquema ignorado (mailto, javascript...)",
+            "unsupported_scheme": "esquema não suportado", "malformed": "URL malformada",
+            "static_resource": "recurso estático", "fragment_only": "somente fragmento", "empty": "vazio",
+            "blocked_by_validator": "bloqueado pelo validador", "redirect_out_of_scope": "redirecionamento fora do escopo"}
+
+
+def _render_crawl(data: dict, paint) -> list[str]:
+    s = data["summary"]
+    lines = ["", paint("--- Crawler: descoberta (somente GET, mesma origem) ---", "1"),
+             f"Origem autorizada: {clean(s['authorized_origin'])}  |  duração {s['duration_seconds']}s  |  "
+             f"requisições {s['requests_made']}",
+             f"Páginas: descobertas={s['pages_discovered']} visitadas={s['pages_visited']} analisadas={s['pages_analyzed']}  |  "
+             f"links: encontrados={s['links_found']} aceitos={s['links_accepted']} rejeitados={s['links_rejected']} "
+             f"duplicados={s['duplicate_links']}",
+             f"Parâmetros GET: {s['get_parameters_found']}  |  URLs de análise: {s['analysis_urls']}  |  "
+             f"formulários mapeados={s['forms_mapped']} rejeitados={s['forms_rejected']}  |  "
+             f"recursos ignorados={s['resources_ignored']}  |  erros={s['errors']}"]
+    for page in data["pages"]:
+        lines.append(f"- [{page['status'] if page['status'] is not None else '-'}] d{page['depth']} "
+                     f"{clean(page['requested_url'])} ({page['kind']}; links {page['links_accepted']}/"
+                     f"{page['links_found']}, formulários {page['forms_found']})")
+    if data["get_parameters"]:
+        lines.append("Parâmetros GET:")
+        for item in data["get_parameters"]:
+            lines.append(f"  - {clean(item['name'])}: {item['occurrences']}x em {len(item['urls'])} rota(s) "
+                         f"[{', '.join(item['sources'])}] valores: {', '.join(clean(v) for v in item['values']) or '-'}")
+    if data["forms"]:
+        lines.append("Formulários (nunca enviados):")
+        for form in data["forms"]:
+            names = ", ".join(f"{clean(f['name'])}:{f['type']}" for f in form["fields"]) or "sem campos"
+            extra = " [token CSRF aparente]" if form["csrf_token_apparent"] else ""
+            lines.append(f"  - {form['method'].upper()} {clean(form['action'])} (em {clean(form['source_page'])}) "
+                         f"{form['status']}: {names}{extra}")
+    if data["rejection_reasons"]:
+        lines.append("Links rejeitados por motivo: " + ", ".join(
+            f"{_REASONS.get(k, k)}={v}" for k, v in data["rejection_reasons"].items()))
+    for event in data["rate_limit_events"]:
+        lines.append(f"- limitação do servidor: HTTP {event['status']} (Retry-After {event['retry_after'] or 'ausente'})")
+    lines += [f"- limite atingido: {clean(x)}" for x in data["limits_reached"]]
+    lines += [f"- erro: {clean(e['url'])} [{e['kind']}] {clean(e['message'])}" for e in data["request_errors"][:20]]
+    return lines
+
+
+_FLOW_LABELS = {"potential": "POTENCIAL", "sanitized": "SANITIZADO", "navigation": "NAVEGAÇÃO (sem contexto executável)"}
+
+
+def _render_dom(data: dict, paint) -> list[str]:
+    s = data["summary"]
+    lines = ["", paint("--- DOM XSS: análise estática de scripts ---", "1"),
+             f"Páginas: {s['pages_examined']}  |  scripts inline analisados={s['inline_scripts_analyzed']} "
+             f"externos={s['external_scripts_analyzed']} ignorados={s['scripts_ignored']} "
+             f"com erro de parsing={s['scripts_with_parse_errors']}  |  requisições externas={s['external_requests']}",
+             f"Sources={s['sources_found']}  Sinks={s['sinks_found']}  Fluxos={s['flows_found']} "
+             f"(potenciais={s['flows_potential']})  Sanitizações={s['sanitizations_recognized']}  "
+             f"Findings={s['findings']}"]
+    for item in data["scripts"]:
+        if item["status"] != "analyzed":
+            lines.append(f"- script {item['status']}: {clean(item['label'])} — {clean(item['reason'] or '')}")
+    for item in data["sources"]:
+        lines.append(f"- source {clean(item['source'])} [{item['category']}] linha {item['line']}:{item['column']} "
+                     f"({clean(item['script'])})")
+    for item in data["sinks"]:
+        lines.append(f"- sink {clean(item['sink'])} [{item['kind']}] linha {item['line']}:{item['column']}"
+                     f"{' (recebe dado controlável)' if item['tainted'] else ''} ({clean(item['script'])})")
+    for item in data["flows"]:
+        conf = f" confiança {item['confidence']}" if item["confidence"] else ""
+        lines.append(f"- fluxo {_FLOW_LABELS.get(item['classification'], item['classification'])}{conf}: "
+                     f"{' → '.join(clean(p) for p in item['path'])}")
+        lines.append(f"    linha {item['sink']['line']}:{item['sink']['column']}: {clean(item['sink']['snippet'])}")
+        for note in item["notes"]:
+            lines.append(f"    nota: {clean(note)}")
+    for item in data["sanitizations"]:
+        lines.append(f"- sanitização {clean(item['function'])} sobre '{clean(item['variable'])}' antes de "
+                     f"{clean(item['sink'])} (linha {item['line']}): {item['outcome']}")
+    for item in data["safe_sink_uses"]:
+        lines.append(f"- API segura {item['api']} (linha {item['line']}): sem interpretação de HTML")
+    lines += [f"- limite: {clean(x)}" for x in data["limits_reached"]]
+    return lines
 
 
 def _render_xss(data: dict, paint) -> list[str]:

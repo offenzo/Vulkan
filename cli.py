@@ -26,7 +26,7 @@ NOTICE = "Use somente em sistemas próprios, de laboratório ou com autorizaçã
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="cli.py", description="Vuln Scanner — cabeçalhos HTTP, cookies e reflexão em parâmetros GET.", epilog=NOTICE)
+        prog="cli.py", description="Vuln Scanner — cabeçalhos HTTP, cookies, reflexão em parâmetros GET e crawler controlado.", epilog=NOTICE)
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
     scan = commands.add_parser("scan", help="analisar uma URL", epilog=NOTICE)
@@ -56,6 +56,28 @@ def build_parser() -> argparse.ArgumentParser:
                       help="rota liberada para probes, glob sobre o caminho (ex.: /busca/*)")
     scan.add_argument("--block-route", action="append", default=[], metavar="PADRAO",
                       help="rota que nunca recebe probes (tem prioridade sobre --allow-route)")
+    scan.add_argument("--crawl-depth", type=int, default=DEFAULTS.max_crawl_depth, help="crawl: profundidade máxima")
+    scan.add_argument("--crawl-pages", type=int, default=DEFAULTS.max_crawl_pages, help="crawl: máximo de páginas")
+    scan.add_argument("--crawl-links-per-page", type=int, default=DEFAULTS.max_crawl_links_per_page,
+                      help="crawl: máximo de links examinados por página")
+    scan.add_argument("--crawl-forms", type=int, default=DEFAULTS.max_crawl_forms, help="crawl: máximo de formulários mapeados")
+    scan.add_argument("--crawl-requests", type=int, default=DEFAULTS.max_crawl_requests,
+                      help="crawl: máximo de requisições (também limitado por --max-requests)")
+    scan.add_argument("--crawl-duration", type=float, default=DEFAULTS.max_crawl_duration, help="crawl: duração máxima (s)")
+    scan.add_argument("--crawl-delay", type=float, default=DEFAULTS.crawl_request_delay,
+                      help="crawl: espera extra entre requisições (s)")
+    scan.add_argument("--crawl-concurrency", type=int, default=DEFAULTS.crawl_concurrency,
+                      help="crawl: somente 1 (sequencial) é suportado")
+    scan.add_argument("--dom-scripts", type=int, default=DEFAULTS.max_dom_scripts, help="dom: máximo de scripts")
+    scan.add_argument("--dom-script-size", type=int, default=DEFAULTS.max_dom_script_size,
+                      help="dom: bytes por script")
+    scan.add_argument("--dom-total-size", type=int, default=DEFAULTS.max_dom_total_size,
+                      help="dom: bytes analisados no total")
+    scan.add_argument("--dom-time", type=float, default=DEFAULTS.max_dom_analysis_time,
+                      help="dom: tempo máximo de análise (s)")
+    scan.add_argument("--dom-findings", type=int, default=DEFAULTS.max_dom_findings, help="dom: máximo de findings")
+    scan.add_argument("--dom-ast-nodes", type=int, default=DEFAULTS.max_dom_ast_nodes,
+                      help="dom: máximo de tokens por script")
     scan.add_argument("--no-color", action="store_true")
     scan.add_argument("-v", "--verbose", action="store_true", help="logs no stderr")
     scan.add_argument("--log-file", metavar="ARQUIVO")
@@ -97,7 +119,14 @@ def main(argv: list[str] | None = None) -> int:
             max_probes_per_parameter=args.probes_per_param, max_forms=args.max_forms,
             max_fields_per_form=args.max_fields, max_html_bytes=args.max_html_bytes,
             max_scan_seconds=args.max_scan_time, request_interval=args.request_interval,
-            allowed_routes=tuple(args.allow_route), blocked_routes=tuple(args.block_route))
+            allowed_routes=tuple(args.allow_route), blocked_routes=tuple(args.block_route),
+            max_crawl_depth=args.crawl_depth, max_crawl_pages=args.crawl_pages,
+            max_crawl_links_per_page=args.crawl_links_per_page, max_crawl_forms=args.crawl_forms,
+            max_crawl_requests=args.crawl_requests, max_crawl_duration=args.crawl_duration,
+            crawl_request_delay=args.crawl_delay, crawl_concurrency=args.crawl_concurrency,
+            max_dom_scripts=args.dom_scripts, max_dom_script_size=args.dom_script_size,
+            max_dom_total_size=args.dom_total_size, max_dom_analysis_time=args.dom_time,
+            max_dom_findings=args.dom_findings, max_dom_ast_nodes=args.dom_ast_nodes)
     except (ValidationError, ValueError) as exc:
         _error(str(exc))
         return EXIT_USAGE

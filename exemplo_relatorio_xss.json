@@ -1,0 +1,280 @@
+{
+  "target_url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+  "started_at": "2026-12-04T18:18:26-03:00",
+  "config": {
+    "connect_timeout": 10.0,
+    "total_timeout": 20.0,
+    "dns_timeout": 5.0,
+    "max_requests": 30,
+    "max_redirects": 5,
+    "max_response_bytes": 1048576,
+    "allow_local": true,
+    "allowed_redirect_origins": [],
+    "max_parameters": 15,
+    "max_probes_per_parameter": 2,
+    "max_forms": 5,
+    "max_fields_per_form": 10,
+    "max_html_bytes": 524288,
+    "max_scan_seconds": 60.0
+  },
+  "requested_modules": [
+    "xss"
+  ],
+  "executed_modules": [
+    "xss"
+  ],
+  "http_status": 200,
+  "final_url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+  "redirect_chain": [
+    {
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "status": 200
+    }
+  ],
+  "requests_made": 5,
+  "summary": {
+    "total_findings": 1,
+    "checks_not_vulnerable": 1,
+    "by_severity": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "MEDIUM": 1,
+      "LOW": 0,
+      "INFORMATIONAL": 0
+    },
+    "by_status": {
+      "CONFIRMED": 0,
+      "POTENTIAL": 1,
+      "INFORMATIONAL": 0,
+      "NOT_VULNERABLE": 1
+    },
+    "independent_risk_causes": 1
+  },
+  "preliminary_score": 6.0,
+  "preliminary_severity": "MEDIUM",
+  "most_vulnerable_target": {
+    "url": "http://127.0.0.1:5000/busca",
+    "target": "/busca",
+    "score": 6.0,
+    "severity": "MEDIUM",
+    "independent_causes": 1,
+    "finding_ids": [
+      "XSS-001"
+    ]
+  },
+  "most_vulnerable_target_reason": "Maior concentração de risco entre os componentes analisados nos módulos executados.",
+  "scope": {
+    "authorized_origins": [
+      "http://127.0.0.1:5000"
+    ],
+    "method": "GET",
+    "crawling": false,
+    "modules_scope": "reflexão em parâmetros e formulários GET"
+  },
+  "errors": [],
+  "limitations": [
+    "A análise cobre apenas os módulos executados; não é uma avaliação completa de segurança.",
+    "Sem autenticação e sem crawling.",
+    "XSS: apenas reflexão em respostas a GET; sem DOM XSS, XSS armazenado ou POST.",
+    "Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada."
+  ],
+  "finished_at": "2026-12-04T18:18:26-03:00",
+  "scanner_version": "0.3.0",
+  "module_details": {
+    "xss": {
+      "evaluated": true,
+      "parameters_sent": 3,
+      "counts": {
+        "potential": 1,
+        "informational": 0,
+        "encoded": 1,
+        "not_reflected": 1,
+        "inconclusive": 0,
+        "not_tested": 0
+      },
+      "parameters": [
+        {
+          "parameter": "q",
+          "source": "url",
+          "endpoint": "http://127.0.0.1:5000/busca",
+          "outcome": "potential",
+          "reason": "corpo HTML: < refletido(s) sem codificação eficaz.",
+          "probe_id": "7ed76be8",
+          "http_status": 200,
+          "reflection": "full",
+          "occurrences": [
+            {
+              "context": "html_body",
+              "encoding": {
+                "aspas duplas": "raw",
+                "aspas simples": "raw",
+                "<": "raw",
+                ">": "raw",
+                "&": "raw",
+                "barra invertida": "raw",
+                "espaço": "raw"
+              }
+            }
+          ]
+        },
+        {
+          "parameter": "safe",
+          "source": "url",
+          "endpoint": "http://127.0.0.1:5000/busca",
+          "outcome": "encoded",
+          "reason": "atributo com aspas duplas: aspas duplas neutralizado(s).",
+          "probe_id": "6c88785d",
+          "http_status": 200,
+          "reflection": "full",
+          "occurrences": [
+            {
+              "context": "attr_double (<input> value)",
+              "encoding": {
+                "aspas duplas": "html_entity",
+                "aspas simples": "html_entity",
+                "<": "html_entity",
+                ">": "html_entity",
+                "&": "html_entity",
+                "barra invertida": "raw",
+                "espaço": "raw"
+              }
+            }
+          ]
+        },
+        {
+          "parameter": "termo",
+          "source": "form",
+          "endpoint": "http://127.0.0.1:5000/busca",
+          "outcome": "not_reflected",
+          "reason": "marcador não refletido nesta resposta (não prova segurança)",
+          "probe_id": "7c85812c",
+          "http_status": 200
+        }
+      ],
+      "forms": [
+        {
+          "form": 1,
+          "method": "get",
+          "action": "http://127.0.0.1:5000/busca",
+          "outcome": "analyzed",
+          "reason": "1 campo(s) elegível(is)"
+        },
+        {
+          "form": 2,
+          "method": "post",
+          "action": null,
+          "outcome": "not_tested",
+          "reason": "método POST nunca é enviado"
+        }
+      ],
+      "limits_reached": []
+    }
+  },
+  "findings": [
+    {
+      "category": "REFLECTED_XSS",
+      "title": "Possível XSS refletido: parâmetro 'q'",
+      "description": "corpo HTML: < refletido(s) sem codificação eficaz. Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada.",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
+      "severity": "MEDIUM",
+      "score": 6.0,
+      "confidence": "MEDIUM",
+      "status": "POTENTIAL",
+      "evidence": {
+        "description": "corpo HTML: < refletido(s) sem codificação eficaz.",
+        "observed_value": "vs7ed76be8sj0j\"j1j'j2j<j3j>j4j&j5j\\j6j j7jvs7ed76be8e",
+        "details": {
+          "parameter": "q",
+          "source": "url",
+          "probe_id": "7ed76be8",
+          "sent_value": "vs7ed76be8sj0j\"j1j'j2j<j3j>j4j&j5j\\j6j j7jvs7ed76be8e",
+          "reflected_snippet": "vs7ed76be8sj0j\"j1j'j2j<j3j>j4j&j5j\\j6j j7jvs7ed76be8e",
+          "context": "html_body",
+          "encoding": {
+            "aspas duplas": "raw",
+            "aspas simples": "raw",
+            "<": "raw",
+            ">": "raw",
+            "&": "raw",
+            "barra invertida": "raw",
+            "espaço": "raw"
+          },
+          "breaking_characters": [
+            "<"
+          ],
+          "http_status": 200,
+          "occurrences": 1,
+          "reproduced": true,
+          "reason": "corpo HTML: < refletido(s) sem codificação eficaz.",
+          "confidence": "MEDIUM",
+          "limitations": [
+            "Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada.",
+            "Resultado válido apenas para os caracteres e contextos testados."
+          ]
+        }
+      },
+      "recommendation": "Aplicar codificação de entidades HTML (<, >, &, aspas) na saída.",
+      "root_cause": "xss:http://127.0.0.1:5000/busca:q",
+      "parameter": "q",
+      "references": [
+        "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/01-Testing_for_Reflected_Cross_Site_Scripting",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
+      ],
+      "id": "XSS-001"
+    },
+    {
+      "category": "REFLECTED_XSS",
+      "title": "Reflexão codificada: parâmetro 'safe'",
+      "description": "atributo com aspas duplas: aspas duplas neutralizado(s). Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada.",
+      "url": "http://127.0.0.1:5000/busca?q=<redacted>&safe=<redacted>",
+      "target": "/busca",
+      "severity": "INFORMATIONAL",
+      "score": 0.0,
+      "confidence": "MEDIUM",
+      "status": "NOT_VULNERABLE",
+      "evidence": {
+        "description": "atributo com aspas duplas: aspas duplas neutralizado(s).",
+        "observed_value": "vs6c88785dsj0j&quot;j1j&#x27;j2j&lt;j3j&gt;j4j&amp;j5j\\j6j j7jvs6c88785de",
+        "details": {
+          "parameter": "safe",
+          "source": "url",
+          "probe_id": "6c88785d",
+          "sent_value": "vs6c88785dsj0j\"j1j'j2j<j3j>j4j&j5j\\j6j j7jvs6c88785de",
+          "reflected_snippet": "vs6c88785dsj0j&quot;j1j&#x27;j2j&lt;j3j&gt;j4j&amp;j5j\\j6j j7jvs6c88785de",
+          "context": "attr_double (<input> value)",
+          "encoding": {
+            "aspas duplas": "html_entity",
+            "aspas simples": "html_entity",
+            "<": "html_entity",
+            ">": "html_entity",
+            "&": "html_entity",
+            "barra invertida": "raw",
+            "espaço": "raw"
+          },
+          "breaking_characters": [],
+          "http_status": 200,
+          "occurrences": 1,
+          "reproduced": false,
+          "reason": "atributo com aspas duplas: aspas duplas neutralizado(s).",
+          "confidence": "MEDIUM",
+          "limitations": [
+            "Nenhum JavaScript foi executado: a explorabilidade exige verificação manual autorizada.",
+            "Resultado válido apenas para os caracteres e contextos testados."
+          ]
+        }
+      },
+      "recommendation": "Codificar a saída para atributo HTML e manter o valor entre aspas.",
+      "root_cause": "xss:http://127.0.0.1:5000/busca:safe",
+      "parameter": "safe",
+      "references": [
+        "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/01-Testing_for_Reflected_Cross_Site_Scripting",
+        "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
+      ],
+      "id": "XSS-002"
+    }
+  ],
+  "recommendations": [
+    "Aplicar codificação de entidades HTML (<, >, &, aspas) na saída."
+  ]
+}

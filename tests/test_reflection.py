@@ -281,8 +281,8 @@ def test_modules_together_and_cli(server, tmp_path, capsys):
     assert {f.id[:3] for f in report.findings} >= {"HDR", "XSS"}
     assert report.most_vulnerable_target["url"] == server.url + "/"
     assert report.most_vulnerable_target["independent_causes"] >= 2
-    for module, expected in (("headers", ["headers"]), ("xss", ["xss"]), ("all", ["headers", "xss"]),
-                             (None, ["headers", "xss"])):
+    for module, expected in (("headers", ["headers"]), ("xss", ["xss"]), ("all", ["crawl", "headers", "xss", "dom"]),  # 'all' inclui o crawler desde a etapa do crawler
+                             (None, ["crawl", "headers", "xss", "dom"])):
         out = tmp_path / "r.json"
         args = ["scan", server.url + "/?q=1", "--allow-local", "--no-color", "--output", str(out)]
         assert cli.main(args + (["--module", module] if module else [])) == 0
